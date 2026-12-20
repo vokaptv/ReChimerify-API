@@ -1,0 +1,35 @@
+Copyright (c) 2026 VoKaP. All Rights Reserved.
+
+This license covers the entire ReChimerify mod, including its implementation,
+assets, and public API contracts. All rights not expressly granted below are reserved.
+
+PERMITTED USES
+- Third-Party Add-ons: You may create and distribute independent add-ons under your
+  own license using the official public API (`net.gamev.rechimerify.api.*` /
+  `rechimerify-*-api.jar`). Add-ons must require the original ReChimerify mod, must
+  not bundle, redistribute, or commit ReChimerify JARs, classes, or assets to public
+  repositories, must clearly state their unofficial/third-party status (e.g.,
+  "unofficial add-on for ReChimerify") with a link to an official ReChimerify page,
+  and must not impersonate ReChimerify or use its logo as their own.
+- Add-on Monetization: Standard platform creator rewards (CurseForge Rewards,
+  Modrinth Creator Monetization) are allowed for compliant add-ons. Direct sales,
+  paywalls, paid early access, and real-money trading (RMT) are prohibited.
+- Public API Boundary: Only `net.gamev.rechimerify.api.*` is supported. Targeting
+  internal packages, reflection, or mixins into ReChimerify is unsupported with no
+  compatibility guarantees; modifying or redistributing the mod itself is prohibited.
+- Datapacks & Resource Packs: Allowed without redistributing ReChimerify JARs or
+  original assets.
+- Modpacks, Servers & Media: Allowed in modpacks (via official CurseForge/Modrinth
+  pages without reuploading the JAR), on servers, and in videos or streams, with
+  credit and a link to an official ReChimerify page.
+
+PROHIBITED WITHOUT WRITTEN PERMISSION
+- Copying, cloning, modifying, forking, or decompiling to copy the implementation.
+- Unofficial ports (Fabric, Forge, Bedrock, backports, or upports).
+- Reuploading or redistributing JARs or assets outside official CurseForge/Modrinth.
+- Direct sales, paywalls, paid early access, or real-money trading (RMT).
+
+THIRD-PARTY COMPATIBILITY
+When used with optional external LGPL-3.0 libraries (such as Architectury API for
+optional FTB Quests integration), those libraries remain under GNU LGPL-3.0
+(https://www.gnu.org/licenses/lgpl-3.0.html) and may be replaced under §4(d).

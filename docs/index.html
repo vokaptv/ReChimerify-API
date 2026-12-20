@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ReChimerify API — Maven Repository</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --code-bg: #0b0f14;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 2.5rem 1.25rem;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+    }
+    main {
+      max-width: 780px;
+      margin: 0 auto;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.75rem;
+      margin-bottom: 1.25rem;
+    }
+    h1 {
+      margin: 0 0 0.5rem;
+      font-size: 1.85rem;
+      letter-spacing: -0.02em;
+    }
+    h2 {
+      margin: 0 0 0.75rem;
+      font-size: 1.15rem;
+    }
+    p {
+      margin: 0 0 1rem;
+      color: var(--muted);
+    }
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin: 1rem 0 1.25rem;
+    }
+    .badge {
+      display: inline-block;
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--code-bg);
+      color: var(--text);
+      font-size: 0.85rem;
+      font-weight: 500;
+    }
+    .badge.highlight {
+      border-color: rgba(88, 166, 255, 0.45);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    code, pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-size: 0.9rem;
+    }
+    .url-box {
+      display: block;
+      padding: 0.75rem 1rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--code-bg);
+      color: var(--accent);
+      word-break: break-all;
+      margin-bottom: 1rem;
+    }
+    pre {
+      margin: 0;
+      padding: 1rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--code-bg);
+      color: var(--text);
+      overflow-x: auto;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-top: 1rem;
+    }
+    a.btn {
+      display: inline-block;
+      padding: 0.55rem 1rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--code-bg);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.92rem;
+      font-weight: 500;
+    }
+    a.btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #0b0f14;
+    }
+    a.btn:hover { opacity: 0.9; }
+    a.link { color: var(--accent); text-decoration: none; }
+    a.link:hover { text-decoration: underline; }
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-top: 1.5rem;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="card">
+      <h1>ReChimerify Public Add-on API</h1>
+      <p>Static Maven repository hosting the compile-time public API (<code>net.gamev.rechimerify.api.*</code>) and sources JAR for external ReChimerify add-ons.</p>
+      <div class="badges">
+        <span class="badge highlight">Version 0.6.1</span>
+        <span class="badge">API v6</span>
+        <span class="badge">Minecraft 1.21.1</span>
+        <span class="badge">NeoForge 21.1.x</span>
+        <span class="badge">Java 21</span>
+      </div>
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/vokaptv/ReChimerify-API">GitHub Repository</a>
+        <a class="btn" href="maven/net/gamev/rechimerify/rechimerify-api/maven-metadata.xml">maven-metadata.xml</a>
+        <a class="btn" href="https://www.curseforge.com/minecraft/mc-mods/rechimerify">CurseForge</a>
+        <a class="btn" href="https://discord.gg/SzxG8CK55">Discord</a>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Maven Repository URL</h2>
+      <code class="url-box">https://vokaptv.github.io/ReChimerify-API/maven</code>
+      <h2>Gradle Setup</h2>
+      <pre><code>repositories {
+    maven { url = 'https://vokaptv.github.io/ReChimerify-API/maven' }
+    maven { url = 'https://cursemaven.com' }
+    mavenCentral()
+}
+
+dependencies {
+    compileOnly "net.gamev.rechimerify:rechimerify-api:0.6.1"
+    // Runtime mod JAR for dev testing (replace &lt;fileId&gt; with the CurseForge file ID for 0.6.1):
+    // localRuntime "curse.maven:rechimerify-1839266:&lt;fileId&gt;"
+}</code></pre>
+    </section>
+
+    <section class="card">
+      <h2>Documentation &amp; Artifacts</h2>
+      <p>
+        Browse the <a class="link" href="https://github.com/vokaptv/ReChimerify-API/blob/main/ADDON_API.md">Add-on Developer Guide</a>,
+        <a class="link" href="https://github.com/vokaptv/ReChimerify-API/blob/main/DATAPACKS.md">Datapacks &amp; Administration Guide</a>,
+        and <a class="link" href="https://github.com/vokaptv/ReChimerify-API/blob/main/LICENSE">License</a> on GitHub,
+        or inspect <a class="link" href="maven/net/gamev/rechimerify/rechimerify-api/maven-metadata.xml"><code>maven-metadata.xml</code></a> directly.
+      </p>
+    </section>
+
+    <footer>Copyright &copy; 2026 VoKaP. All Rights Reserved.</footer>
+  </main>
+</body>
+</html>

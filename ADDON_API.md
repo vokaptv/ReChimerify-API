@@ -1,0 +1,450 @@
+# ReChimerify Add-on Developer Guide (API v6)
+
+ReChimerify **0.6.1** exposes a compile-time isolated public API (`ChimeraApi.API_VERSION = 6`) for Minecraft **1.21.1** / NeoForge **21.1.x** (`[21.1.197,21.2)`) / Java **21**. Built-in mod content (`src/content`) compiles against the exact same public common API, giving external add-ons first-class access to races, organs, skills, statuses, progression, and custom client models.
+
+See also: [README.md](README.md) · [DATAPACKS.md](DATAPACKS.md) · [LICENSE](LICENSE)
+
+---
+
+## 1. Gradle Setup & Isolation
+
+Add the public ReChimerify API Maven repository to your add-on's `build.gradle`:
+
+```groovy
+repositories {
+    maven { url = 'https://vokaptv.github.io/ReChimerify-API/maven' }
+    maven { url = 'https://cursemaven.com' } // or https://api.modrinth.com/maven
+    mavenCentral()
+}
+
+dependencies {
+    compileOnly "net.gamev.rechimerify:rechimerify-api:0.6.1"
+    // Runtime mod JAR for dev testing (replace <fileId> with the CurseForge file ID for ReChimerify 0.6.1):
+    // localRuntime "curse.maven:rechimerify-1839266:<fileId>"
+    // Or via Modrinth Maven (when published there):
+    // localRuntime "maven.modrinth:rechimerify:<version>"
+}
+```
+
+IntelliJ IDEA automatically downloads `rechimerify-api-0.6.1-sources.jar` alongside `rechimerify-api`, giving you full public API source navigation and Javadoc in the IDE.
+
+> **Local / internal development:** When developing alongside the core repository locally, run `.\gradlew.bat publishToMavenLocal --no-daemon` in `ReChimerify` and consume `mavenLocal()` with `compileOnly "net.gamev.rechimerify:rechimerify:0.6.1:api"` (or `net.gamev.rechimerify:rechimerify-api:0.6.1`) and `localRuntime "net.gamev.rechimerify:rechimerify:0.6.1"`.
+
+Declare the dependency in your add-on's `META-INF/neoforge.mods.toml`:
+
+```toml
+[[dependencies.exampleaddon]]
+modId = "rechimerify"
+type = "required"
+versionRange = "[0.6.1,0.7)"
+ordering = "AFTER"
+side = "BOTH"
+```
+
+**Isolation rules:**
+- Import **only** types under `net.gamev.rechimerify.api.*` (verified by `checkAddonApi` on `rechimerify-api-0.6.1.jar` / `rechimerify-0.6.1-api.jar`).
+- Never reference `net.gamev.rechimerify.api.client.*` (or Minecraft/NeoForge client classes) from common or dedicated-server code; register client visuals and model sources strictly on `Dist.CLIENT` (recommended: enforce via a `jdeps` client-side isolation gate in your add-on build).
+- `net.gamev.rechimerify.api.client.*` contains **zero** GeckoLib imports: model resolution helpers such as `DonorVisuals.resolveModel(...)` and `DonorVisuals.resolveFallbackModel(...)` are completely engine-agnostic. If your add-on interacts directly with GeckoLib, LLibrary, Origins, or another third-party mod's classes, isolate those references inside dedicated `compat` packages behind a `ModList.get().isLoaded(...)` guard.
+
+---
+
+## 2. Registries (`ChimeraRegistries`) & `ChimeraModule` SPI
+
+ReChimerify creates **8 synchronized NeoForge registries** (`sync(true)`). All keys live in `net.gamev.rechimerify.api.ChimeraRegistries` and use `DeferredRegister.create(key, modId)` on your mod event bus. There is no lazy runtime registration—declare all entries during mod startup.
+
+| Registry Key Constant | Registry ID | Entry Type | Facade / Notes |
+|---|---|---|---|
+| `ChimeraRegistries.RACES` | `rechimerify:race` | `BaseRace` | `ChimeraRaces.KEY` (`PlayableRace`, `DonorRace`, `SpecialRace`) |
+| `ChimeraRegistries.ORGAN_ABILITIES` | `rechimerify:organ_ability` | `OrganAbility` | `ChimeraBehaviors.KEY` (indexed into `HookIndex`) |
+| `ChimeraRegistries.SKILLS` | `rechimerify:skill` | `Skill` | `ChimeraSkills.KEY` (`ACTIVE` and `PASSIVE`; max `256`) |
+| `ChimeraRegistries.ADAPTATIONS` | `rechimerify:adaptation` | `Adaptation` | `ChimeraAdaptations.KEY` (max `256`) |
+| `ChimeraRegistries.PROGRESSION_STATS` | `rechimerify:progression_stat` | `ProgressionStat<?>` | Typed progression stat keys |
+| `ChimeraRegistries.LIBRARY_MILESTONES` | `rechimerify:library_milestone` | `LibraryMilestone` | 3-tier DNA Library milestones (max `512`) |
+| `ChimeraRegistries.STATUS_TYPES` | `rechimerify:status_type` | `StatusType<?>` | Declarative active statuses (max `32` persisted per entity) |
+| `ChimeraRegistries.STATUS_SYNC_KEYS` | `rechimerify:status_sync_key` | `StatusSyncKey<?>` | Extensible `TRACKING` / `OWNER` synced status values |
+
+Add-ons may also register declaratively through the `ServiceLoader` SPI `net.gamev.rechimerify.api.spi.ChimeraModule` (`id()`, `register(IEventBus)`, plus optional headless-test catalog accessors) declared in `META-INF/services/net.gamev.rechimerify.api.spi.ChimeraModule`.
+
+---
+
+## 3. Reading & Controlling State
+
+All snapshots are immutable and safe to read on the current logical game thread. Server mutations execute transactionally and sync automatically.
+
+- **`ChimeraApi`** — primary entry point:
+  - `ChimeraApi.subject(LivingEntity)` → **`ChimeraSubject`** exposing `entity()`, `race()`, `canAct()`, `capability(Class)`, `hasCapability(Class)`, and six views: `anatomy()`, `progression()`, `forms()`, `skills()`, `statuses()`, `diet()`.
+  - `ChimeraApi.toolkit()` → **`SkillToolkit`** composable movement, targeting, combat, overlay, projectile, cloud, attribute, and stance primitives.
+  - Shortcuts: `races(Level)`, `race(LivingEntity)`, `anatomy(LivingEntity)`, `resolve(LivingEntity)`, `progression(Player)`, `snapshot(Player)`, `stat(Player, ProgressionStat<T>)`, `biomass(Player)`, `trySpendBiomass(ServerPlayer, float)`, `addBiomass(ServerPlayer, float)`, `switchForm(ServerPlayer, int)`, `organTraits(Level)`.
+- **`ChimeraRaces`** — `of(Entity|LivingEntity)`, `donorRace(ResourceLocation)`, `find(ResourceLocation)`, `all()`, `selectable()`, `donors()`, `setPlayerRace(ServerPlayer, BaseRace)`, `resetPlayerRace(ServerPlayer)`.
+- **`ChimeraSkills`** — `all()`, `dnaSkills()`, `find(ResourceLocation)`, `grantedBy(ResourceLocation)`, `isLearned(Player, Skill)`, `isEnabled(Player, Skill)`, `enabledSkills(Player)`, `masteryPoints(Player, Skill)`, `remainingCooldown(Player, Skill)`, `setEnabled(ServerPlayer, Skill, boolean)`, `activate(ServerPlayer, Skill)`, `addMasteryPoints(ServerPlayer, Skill, int)`.
+- **`ChimeraForms`** — `assemblyCodec()`, `preview(LivingEntity, AssemblyState)`, `preset(Player, int)`, `quickSlots(Player)`, `switchForm(ServerPlayer, int)`, `save(...)`, `delete(...)`, `bind(...)`, `apply(LivingEntity, AssemblyState, AssemblyState)`.
+- **`ChimeraDiet`** — `bite(ServerPlayer)`, `createFlesh(FleshKey)`, `origin(ItemStack)`, `fleshKey(LivingEntity)`, `rarity(ResourceLocation)`, `catalogSpecies()`, `queueSample(ServerPlayer, FleshKey)`, `grantStudy(ServerPlayer, FleshKey, int)`, `queue(Player)`, `isUsableDonor(FleshKey)`, `advanceDigestion(ServerPlayer, int)`.
+- **`ChimeraBehaviors`** — `find(ResourceLocation)`, `allIds()`, `active(LivingEntity)` for organ ability lookup and active-count queries.
+- **`ChimeraAdaptations`** — `all()`, `find(ResourceLocation)`, `has(Player, ResourceLocation)`, `active(Player)`, `grant(ServerPlayer, ResourceLocation)`, `revoke(ServerPlayer, ResourceLocation)`.
+- **`ChimeraMilestones`** — `all()`, `all(boolean clientSide)`, `find(ResourceLocation)`, `find(ResourceLocation, boolean clientSide)`, `isReached(Player, ResourceLocation)`, `reached(Player)`.
+- **`ReChimerifyServices`** — low-level SPI backing the facades (`races()`, `anatomy()`, `behaviors()`, `adaptations()`, `milestones()`, `skills()`, `forms()`, `diet()`).
+
+---
+
+## 4. Events (`net.gamev.rechimerify.api.event`)
+
+All 11 events fire on `NeoForge.EVENT_BUS` on the server side. Transactional `Post` events run inside `NotificationBarrier`, so listener exceptions never roll back committed state.
+
+| Event | Subtypes / Cancellable | When Fired & Key Controls |
+|---|---|---|
+| `RaceSelectPromptEvent` | Cancellable | Before sending the built-in race selection screen (`Reason`: `LOGIN_OR_RESPAWN`, `COMMAND_RESET`, `COMMAND_SELECT`). Cancel to suppress, edit `setOfferedRaces` / `setMandatory` / `setFallbackRaceId`, or call `assignRace(PlayableRace)`. |
+| `RaceChangeEvent` | `.Pre` (cancellable), `.Post` | Around origin race assignment/reset. `.Pre` can cancel or call `setTarget(BaseRace)`. |
+| `MorphEvent` | `.Pre` (cancellable), `.Post` | Around body morphs, preset switches, and collapse reverts. `.Pre` exposes `FormStats`, `loadZone()`, `slot()`, `isCollapseRevert()`, and `setBiomassCost(int)`. |
+| `SkillActivateEvent` | `.Pre` (cancellable), `.Post` | Around `SkillKind.ACTIVE` execution. `.Pre` can cancel or adjust `setBiomassCost(double)` / `setCooldownTicks(int)`. `.Post` reports `SkillResult`. |
+| `DevourBiteEvent` | `.Pre` (cancellable), `.Post` | Around Devour Bite. `.Pre` can cancel or call `setDamage(float)`. `.Post` reports `damageDealt()`, `killed()`, `absorbed()`. |
+| `FoodEffectEvent` | Cancellable | Before applying a rolled `MobEffectInstance` from eaten or Devour-absorbed food. |
+| `AnatomyChangedEvent` | Non-cancellable | After a different `AssemblyState` commits on a `LivingEntity` (`previous()`, `current()`). |
+| `ProgressEvent` | 6 non-cancellable subtypes | `.Digested`, `.DnaChanged`, `.AdaptationUnlocked`, `.MilestoneReached`, `.SkillUnlocked`, `.StatsRecomputed`. |
+| `RegisterOrganTraitsEvent` | Non-cancellable (reload) | During server data reload after `BaseRace.defaultTraits()`, before datapacks (`register`, `patch`). |
+| `RegisterAdaptationSourcesEvent` | Non-cancellable (reload) | During server data reload before datapacks (`grant`, `grantTag`, `replace`). |
+| `RegisterLibraryMilestonesEvent` | Non-cancellable (reload) | During server data reload before datapacks (`register`, `replace`, `remove`). |
+
+### Example: Intercepting Race Selection (Origins / Quest Integration)
+
+```java
+NeoForge.EVENT_BUS.addListener((RaceSelectPromptEvent event) -> {
+    if (event.reason() == RaceSelectPromptEvent.Reason.LOGIN_OR_RESPAWN) {
+        // Option A: suppress built-in UI so Origins or a quest assigns the race later
+        // event.setCanceled(true);
+
+        // Option B: immediately resolve transactionally with Chimera Hunter
+        ChimeraRaces.find(ChimeraRaces.HUNTER_ID)
+                .filter(PlayableRace.class::isInstance)
+                .map(PlayableRace.class::cast)
+                .ifPresent(event::assignRace);
+    }
+});
+```
+
+---
+
+## 5. Custom Content Examples
+
+### 5.1 `PlayableRace` & `DonorRace`
+
+Races compose **6 `RaceCapability` modules**: `AnatomyCapability`, `DnaLibraryCapability`, `DevourCapability`, `MorphFormsCapability` (`FullMorphPolicy.SUPPRESS_ALL` or `FullMorphPolicy.KEEP_ARMOR`), `MetabolismCapability`, and `SkillSlotsCapability`. Register via `DeferredRegister.create(ChimeraRegistries.RACES, modId)`.
+
+```java
+// Custom PlayableRace that keeps worn armor active during full morphs
+public final class ArmoredChimeraRace extends PlayableRace {
+    public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("exampleaddon", "armored_chimera");
+    private static final ResourceLocation BITE_ID = ResourceLocation.fromNamespaceAndPath("rechimerify", "devour_bite");
+
+    public ArmoredChimeraRace(Map<ResourceLocation, RaceForm> playerForms) {
+        super(ID, Set.of(RaceTags.PLAYER, RaceTags.HUMANOID, RaceTags.CHIMERA_HOST), playerForms,
+                AnatomyCapability.FULL,
+                DnaLibraryCapability.STANDARD,
+                DevourCapability.withSkill(BITE_ID),
+                new MorphFormsCapability(MorphFormsCapability.DEFAULT_BASE_SLOT, FullMorphPolicy.KEEP_ARMOR),
+                SkillSlotsCapability.STANDARD,
+                MetabolismCapability.STANDARD);
+    }
+}
+
+// Custom DonorRace with pre-baked geometry JSON and linked DNA skill
+public final class ReefFishRace extends DonorRace {
+    public static final ResourceLocation SPECIES = ResourceLocation.fromNamespaceAndPath("exampleaddon", "reef_fish");
+    public static final ResourceLocation PULSE_SKILL = ResourceLocation.fromNamespaceAndPath("exampleaddon", "reef_pulse");
+
+    public ReefFishRace() {
+        super(SPECIES, SPECIES, SpeciesClass.MYTHIC,
+                Set.of(RaceTags.AQUATIC, RaceTags.FISH, RaceTags.PASSIVE),
+                VariantIds.STANDARD,
+                formsOf(RaceForm.fromResource(
+                        VariantIds.STANDARD, buildProfile(), ReefFishRace.class, "/exampleaddon/reef_fish.json")),
+                SpeciesTraits.builder(SPECIES).all(PartTrait.EMPTY).build());
+    }
+
+    private static AnatomyProfile buildProfile() {
+        return new AnatomyLayout()
+                .head("head").body("body")
+                .parts(PartRole.FIN, "left_fin", "right_fin", "tail_fin")
+                .build(SPECIES);
+    }
+
+    @Override public Optional<ResourceLocation> dnaSkillId() { return Optional.of(PULSE_SKILL); }
+}
+```
+
+> **Devour Bite & deferred-drop modded mobs:** `DonorRace#discardOnDevourKill()` defaults to `true` (override to `false` for bosses with custom death animations that must stay alive during their death sequence, such as Ender Dragon). For modded mobs and bosses that drop loot asynchronously after `die()` (for example in `dropAfterDeathAnim` / `tickDeath`), ReChimerify automatically tracks devoured targets internally (`EntityChimeraRuntime.devouredByBite`) so the delayed `LivingDropsEvent` suppresses duplicate DNA ingestion and flesh drops while still absorbing food drops—no extra add-on hooks are needed.
+
+### 5.2 `OrganAbility` + `HookSet`
+
+Declare only the `AbilityHook` flags you implement so the runtime pre-indexes your ability for O(1) dispatch (`DeferredRegister.create(ChimeraRegistries.ORGAN_ABILITIES, modId)`):
+
+```java
+public final class AbyssalSightAbility implements OrganAbility {
+    public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("exampleaddon", "abyssal_sight");
+
+    @Override public ResourceLocation id() { return ID; }
+    @Override public HookSet hooks() { return HookSet.of(AbilityHook.NIGHT_VISION, AbilityHook.ATTRIBUTES); }
+    @Override public float nightVisionStrength(LivingEntity viewer) { return viewer.isUnderWater() ? 1.0f : 0.35f; }
+
+    @Override
+    public void collectAttributes(AttributeCollector out, int copies, OrganContext context) {
+        out.accept(AttributeBonus.add(Attributes.OXYGEN_BONUS, 2.0 * copies));
+    }
+}
+```
+
+### 5.3 `Skill`, `SkillToolkit`, `StatusType` & `StatusSyncKey`
+
+```java
+var syncKeys = DeferredRegister.create(ChimeraRegistries.STATUS_SYNC_KEYS, "exampleaddon");
+var statuses = DeferredRegister.create(ChimeraRegistries.STATUS_TYPES, "exampleaddon");
+var skills   = DeferredRegister.create(ChimeraRegistries.SKILLS, "exampleaddon");
+
+StatusSyncKey<Boolean> surgeGlowKey = StatusSyncKey.trackingBoolean(false);
+var surgeGlow = syncKeys.register("surge_glow", () -> surgeGlowKey);
+
+var reefSurge = statuses.register("reef_surge", () -> TimedBuffStatus.typeBuilder()
+        .clock(StatusClock.WORLD_TIME)
+        .mergePolicy(StatusMergePolicy.REPLACE)
+        .clearOnAllTransient()
+        .clearOn(StatusClearReason.SKILL_DISABLED)
+        .boundSkill(ReefFishRace.PULSE_SKILL)
+        .syncFlag(surgeGlowKey, true)
+        .build());
+
+var reefPulse = skills.register("reef_pulse", id -> Skill.activeBuilder(id)
+        .rarity(SpeciesClass.MYTHIC)
+        .dna(ReefFishRace.SPECIES, DnaUnderstanding.BASIC)
+        .useCost(10f)
+        .cooldown(60)
+        .onExecute(ctx -> {
+            ctx.subject().statuses().apply(reefSurge.get(), 40);
+            return ctx.toolkit().dash(DashSpec.forward(0.6, 0.08)).execute(ctx.subject());
+        })
+        .build());
+
+var tideHeart = skills.register("tide_heart", id -> Skill.passiveBuilder(id)
+        .rarity(SpeciesClass.RARE)
+        .dna(ReefFishRace.SPECIES, DnaUnderstanding.FULL)
+        .tickInterval(20)
+        .onTick(ctx -> { if (ctx.player().isInWater()) ctx.player().heal(0.5f); })
+        .build());
+```
+
+#### Skill Damage Attribution & Ranged vs. Melee Semantics
+
+When dealing damage from custom `Skill` or `OrganAbility` code, always pay attention to both **player attribution** and **damage-type semantics**:
+
+1. **Always attribute kills and hits to the casting `ServerPlayer` (`source.getEntity() == player`):**
+   - Donor flesh (`rechimerify:flesh`) only drops on `LivingDropsEvent` when `event.getSource().getEntity() instanceof ServerPlayer`, and ReChimerify's skill combat pipeline only applies `SKILL_MODIFIER` organ-ability scaling and recursion isolation when the damage source is attributed to the casting player.
+   - **Avoid unattributed vanilla `DamageSources` helpers** such as `damageSources().generic()`, `damageSources().freeze()`, `damageSources().onFire()`, or `damageSources().magic()`—they create a `DamageSource` with `getEntity() == null`, which silently prevents `rechimerify:flesh` drops, kill attribution, and `SKILL_MODIFIER` scaling.
+   - **Preferred path:** call `ctx.toolkit().dealDamage(ctx.subject(), target, SkillDamage.of(id(), damageType, amount))`. `dealDamage` builds a player-attributed `DamageSource(typeHolder, caster)` for any `ResourceKey<DamageType>` (including `DamageTypes.FREEZE`, `DamageTypes.ON_FIRE`, `DamageTypes.THROWN`, or a custom datapack `DamageType`), enforces target attackability (`ctx.toolkit().targets().isAttackable(...)`), applies `SKILL_MODIFIER` scaling, and isolates recursion inside the skill execution scope (`ctx.toolkit().combat().supplyInSkillScope(...)`).
+   - Alternatively, use attributed vanilla `DamageSources` (`thrown(shot, caster)`, `indirectMagic(direct, caster)`, `sonicBoom(caster)`, `playerAttack(caster)` for melee) or `ctx.toolkit().combat().piercingHit(...)`.
+2. **Never use melee `playerAttack` on ranged, projectile, beam, or AoE skills:**
+   - `ctx.toolkit().combat().isMeleeAttack(source)` returns `true` for `DamageTypeTags.IS_PLAYER_ATTACK` (`playerAttack`), `DamageTypes.MOB_ATTACK`, `DamageTypes.MOB_ATTACK_NO_AGGRO`, and `DamageTypes.STING`.
+   - Using `player.damageSources().playerAttack(player)` (or `DamageTypes.PLAYER_ATTACK`) on ranged projectiles, beams, or AoE bursts falsely triggers melee-only `OrganAbility` on-hit procs (such as `poison_strike`, `fire_strike`, `frost_strike`, `golem_knockup`, or add-on melee traits).
+   - For ranged and projectile hits, use `caster.damageSources().thrown(shot, caster)` or `SkillDamage.of(id(), DamageTypes.THROWN, amount)` (or `DamageTypes.FREEZE`, `DamageTypes.ON_FIRE`, `indirectMagic`, `sonicBoom`, or a custom non-melee `DamageType`), reserving `playerAttack` strictly for melee strikes.
+
+```java
+// Attributed elemental AoE/cone damage (drops rechimerify:flesh, scales with SKILL_MODIFIER, non-melee)
+SkillDamage freezeHit = SkillDamage.of(id(), DamageTypes.FREEZE, 10.0f);
+for (LivingEntity target : ctx.toolkit().targets().arc(ctx.player(), 12.0, 70.0)) {
+    ctx.toolkit().dealDamage(ctx.subject(), target, freezeHit);
+}
+
+// Attributed non-melee projectile hit (prevents melee-only OrganAbility procs)
+ctx.toolkit().projectiles().throwItem(ctx.player(), id(), visualStack, ctx.player().getLookAngle(),
+        1.6f, ctx.mastery(), 18.0, (caster, shot, hit, mastery) -> {
+            if (hit instanceof EntityHitResult ehr && ehr.getEntity() instanceof LivingEntity target
+                    && ctx.toolkit().targets().isAttackable(caster, target)) {
+                target.hurt(caster.damageSources().thrown(shot, caster), (float) (5.0 + 3.0 * mastery));
+            }
+        });
+```
+
+### 5.4 `ProgressionStat`, `Adaptation` & `LibraryMilestone`
+
+```java
+ResourceLocation resonanceId = ResourceLocation.fromNamespaceAndPath("exampleaddon", "reef_resonance");
+var stats       = DeferredRegister.create(ChimeraRegistries.PROGRESSION_STATS, "exampleaddon");
+var adaptations = DeferredRegister.create(ChimeraRegistries.ADAPTATIONS, "exampleaddon");
+var milestones  = DeferredRegister.create(ChimeraRegistries.LIBRARY_MILESTONES, "exampleaddon");
+
+var reefResonance = stats.register("reef_resonance", () ->
+        ProgressionStat.doubleStat(resonanceId, 1.0, ProgressionAggregator.ADD_DOUBLE));
+
+var reefAffinity = adaptations.register("reef_affinity", id -> Adaptation.builder(id)
+        .accentColor(0xFF50D8C6)
+        .modifier(ProgressionModifier.add(resonanceId, 0.25))
+        .build());
+
+var catalogMaster = milestones.register("catalog_master", id -> LibraryMilestone.builder(id)
+        .sortOrder(1000)
+        .condition(LibraryCondition.completionRatio(CompletionScope.namespace("exampleaddon"), 1.0))
+        .modifier(ProgressionModifier.add(resonanceId, 0.5))
+        .build());
+```
+
+Read custom stats with `ChimeraApi.stat(player, reefResonance.get())`.
+
+---
+
+## 6. Client Visuals & Custom Model Engines (`api.client`)
+
+Register all client visuals inside `FMLClientSetupEvent#enqueueWork` on `Dist.CLIENT`.
+
+### 6.1 Vanilla-Layer Donor Visuals (`DonorVisuals.register`)
+
+```java
+DonorVisuals.register(ReefFishRace.SPECIES, DefaultDonorRenderAdapter.builder(ReefGraftModel::new)
+        .texture(variant -> ResourceLocation.fromNamespaceAndPath("exampleaddon", "textures/entity/reef_fish.png"))
+        .prepareActor((actor, variant) -> actor.setGlowingTag(variant.equals(DEEP_VARIANT)))
+        .build());
+```
+
+Implement `DonorRenderAdapter` directly for custom pose sync, procedural segments, or socket kinematics overrides.
+
+### 6.2 Engine-Agnostic Models (`DonorVisuals.registerModelSource`)
+
+For GeckoLib, Citadel, Blockbench, or procedural bone rigs **without** any `ModelLayerLocation` or `ModelPart`, register a `DonorModelSource`:
+
+```java
+DonorVisuals.registerModelSource(CRYSTAL_MODEL_ID, (profile, variant) -> new DonorModelInstance() {
+    private final Map<String, DonorBone> bones = Map.of(
+            "", new DonorBone("", new Matrix4f(), List.of()),
+            "body", new DonorBone("body", new Matrix4f().translation(0f, 0.75f, 0f),
+                    List.of(DonorCube.axisAligned(-4f, -4f, -4f, 4f, 4f, 4f))),
+            "body/head", new DonorBone("body/head", new Matrix4f().translation(0f, 0.5f, 0f),
+                    List.of(DonorCube.transformed(-4f, -4f, -2f, 4f, 0f, 2f,
+                            new Matrix4f().rotateY((float) Math.toRadians(45.0)))))
+    );
+    private final List<DonorRenderLayer> layers = List.of(
+            DonorRenderLayer.base(BASE_TEX, RenderType.entityCutoutNoCull(BASE_TEX)),
+            DonorRenderLayer.emissive(EYES_TEX) // fullBright = true (LightTexture.FULL_BRIGHT)
+    );
+
+    @Override public Map<String, DonorBone> bones() { return bones; }
+
+    @Override
+    public DonorPoseSnapshot restPose() {
+        var b = DonorPoseSnapshot.builder();
+        bones.forEach((path, bone) -> b.frame(path, bone.restFrame()));
+        return b.build();
+    }
+
+    @Override
+    public DonorPoseSnapshot samplePose(DonorPoseRequest req) {
+        return DonorPoseSnapshot.builder()
+                .frame("", new Matrix4f())
+                .frame("body", bones.get("body").restFrame())
+                .frame("body/head", new Matrix4f(bones.get("body/head").restFrame())
+                        .rotateY((float) Math.toRadians(req.headYaw())))
+                .build();
+    }
+
+    @Override
+    public void drawBone(String path, PoseStack poses, VertexConsumer consumer, int light, int overlay, int color) {
+        DonorBone bone = bones.get(path);
+        if (bone != null) bone.cubes().forEach(c -> c.compile(poses.last(), consumer, light, overlay, color));
+    }
+
+    @Override public List<DonorRenderLayer> renderLayers(ResourceLocation v) { return layers; }
+});
+```
+
+`DonorModelInstance` extends `AutoCloseable`; ReChimerify calls `close()` automatically on level unload (via internal `DonorMeshes.Cache.clearLevel()`), disconnect, or resource reload. For multi-layer rendering where specific bones should draw only on selected passes (such as glowing crystals, eyes, or masks), override the layer-aware default method `drawBone(DonorRenderLayer layer, String path, PoseStack poses, VertexConsumer consumer, int light, int overlay, int color)`.
+
+#### Built-in GeckoLib 4 Soft-Compat
+
+ReChimerify includes built-in optional client support for **GeckoLib 4 (`[4.7.5,)`, compiled against `4.7.5`, verified live on `4.9.6` via `-PwithGeckoLib=true`, NeoForge 1.21.1)** with zero runtime dependency when GeckoLib is absent and **zero GeckoLib imports in `api.client`**.
+
+- **Resolution priority:** explicit `DonorVisuals.registerModelSource(modelId, ...)` always wins → built-in GeckoLib auto-detect (`GeoEntityRenderer` & `GeoReplacedEntityRenderer`) → vanilla `EntityModelSet`.
+- **Works out of the box** when an add-on or datapack defines an `AnatomyProfile` for a GeckoLib mob (no custom `DonorModelSource` code needed):
+  - `BakedGeoModel` bone tree built from each bone's immutable `BoneSnapshot` (with safe rotation reset to `(0, 0, 0)` when a bone snapshot is absent).
+  - Box UV and Per-Face UV, `cube.rotation` + `cube.pivot`, `mirror`/`inflate`, and renderer `scaleWidth`/`scaleHeight`.
+  - `GeoModel.getRenderType` base pass plus automatic `AutoGlowingGeoLayer` emissive pass.
+  - Per-wearer actor state sync (including `attackAnim`/`swinging`/`hurtTime`/`hurtDuration` and level-change isolation via `cached.level() == level`) and `handleAnimations` / `setCustomAnimations` sampling (including dynamic `GeoBone.setHidden` / `isHidingChildren`) with full singleton `BakedGeoModel` rollback.
+  - Pair with `DonorVisuals.register(modelId, customAdapter)` whenever a GeckoLib mob only needs custom `DonorRenderAdapter.prepareActor` / `syncPoseState` overrides (no custom `DonorModelSource` required).
+- **Decorating built-in models (recommended pattern):** when a mob needs custom non-`AutoGlowingGeoLayer` render layers or multi-layer skin/mask composition, register a `DonorModelSource` via `DonorVisuals.registerModelSource(modelId, ...)` and call `DonorVisuals.resolveFallbackModel(profile, variant, entityType)` inside it. `resolveFallbackModel` bypasses explicit `DonorVisuals` registrations to return the underlying built-in GeckoLib `DonorModelInstance` without recursion, allowing your decorator to wrap `renderLayers`/`samplePose`/`drawBone` and forward `close()`:
+
+```java
+DonorVisuals.registerModelSource(MASKED_MOB_ID, (profile, variant) -> {
+    EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getOptional(MASKED_MOB_ID).orElse(null);
+    DonorModelInstance base = type == null
+            ? null
+            : DonorVisuals.resolveFallbackModel(profile, variant, type).orElse(null);
+    if (base == null) return null;
+
+    DonorRenderLayer extraGlow = DonorRenderLayer.emissive(MASK_GLOW_TEX);
+    return new DonorModelInstance() {
+        @Override public Map<String, DonorBone> bones() { return base.bones(); }
+        @Override public DonorPoseSnapshot restPose() { return base.restPose(); }
+        @Override public DonorPoseSnapshot standingPose() { return base.standingPose(); }
+        @Override public DonorPoseSnapshot samplePose(DonorPoseRequest req) { return base.samplePose(req); }
+        @Override public void drawBone(String path, PoseStack poses, VertexConsumer vc, int light, int overlay, int color) {
+            base.drawBone(path, poses, vc, light, overlay, color);
+        }
+        @Override public void drawBone(DonorRenderLayer layer, String path, PoseStack poses, VertexConsumer vc,
+                                       int light, int overlay, int color) {
+            if (layer.equals(extraGlow) && !"body/head".equals(path)) return;
+            base.drawBone(layer, path, poses, vc, light, overlay, color);
+        }
+        @Override public List<DonorRenderLayer> renderLayers(ResourceLocation v) {
+            var out = new ArrayList<>(base.renderLayers(v));
+            out.add(extraGlow);
+            return List.copyOf(out);
+        }
+        @Override public void close() { base.close(); }
+    };
+});
+```
+
+- **Full engine-agnostic resolution (smoke tests & geometry export without reflection):** call `DonorVisuals.resolveModel(profile, variant, entityType)` to run the full resolution chain (`DonorVisuals` explicit source → built-in fallbacks → `Optional.empty()` for vanilla `EntityModelSet`). Always close the returned instance with try-with-resources:
+
+```java
+DonorVisuals.resolveModel(profile, variant, entityType).ifPresent(instance -> {
+    try (instance) {
+        JsonObject baked = DonorGeometryExporter.bake(profile, instance);
+        // Write baked JSON or assert bones, renderLayers, and samplePose in client smoke checks
+    }
+});
+```
+
+### 6.3 Pre-Baked Geometry Export (`DonorGeometryExporter`)
+
+Both sides share pre-baked geometry JSON for hitboxes and connector volumes. Bake JSON on a dev client from either a vanilla `ModelPart` or a `DonorModelInstance`, then bundle it and load via `RaceForm.fromResource(...)`:
+
+```java
+JsonObject fromVanilla = DonorGeometryExporter.bake(profile, restModelPart, standingModelPart);
+JsonObject fromCustom  = DonorGeometryExporter.bake(profile, customModelInstance);
+```
+
+### 6.4 UI Presentation Registries & `ClientChimeraView`
+
+- **`RaceVisuals.register(raceId, new RaceVisuals.Presentation(icon, accentColor, badge))`** — customizes playable race cards on the race selection screen.
+- **`SkillVisuals.register(skillId, new SkillVisuals.Presentation(icon, player -> hint))`** — supplies GUI icons and dynamic tooltips in the Skills tab and HUD.
+- **`AdaptationVisuals.register(adaptationId, new AdaptationVisuals.Presentation(icon, accentColor, player -> hint))`** — registers icons, frame accent colors, and hints in the DNA Library.
+- **`ClientChimeraView`** — read-only client snapshot contract (`localPlayer()`, `subject(entity)`, `race(entity)`, `assembly(entity)`, `progression()`, `biomass()`, `formPresets()`, `statusValue(entity, key)`, `milestones()`). External client add-ons read client-side state via `ChimeraApi.subject(entity)` and the `ChimeraApi` / `ChimeraForms` / `ChimeraSkills` facades, which transparently resolve from the active `ClientSessionScope`.
+
+---
+
+## 7. Companion Add-on Examples (`ReChimerify-Addons`)
+
+Three reference add-ons maintained by the ReChimerify team and compiled strictly against `net.gamev.rechimerify:rechimerify:0.6.1:api` (enforcing `checkApiOnly`, `checkClientSideIsolation`, and `checkCompatIsolation` via `jdeps`) live in the companion `ReChimerify-Addons` multi-project repository. Each is an **unofficial, fan-made compatibility add-on** with respect to the third-party mod it integrates, is **not affiliated with or endorsed by** the authors of [Mowzie's Mobs](https://www.curseforge.com/minecraft/mc-mods/mowzies-mobs), [L_Ender's Cataclysm](https://www.curseforge.com/minecraft/mc-mods/lendercataclysm), Origins-NeoForge, or NeoOrigins, and bundles no third-party assets or code:
+
+- **`rechimerify-origins`** (`:addons:origins`, `modId = "rechimerify_origins"`): unofficial compatibility add-on providing a native Java `PowerType` bridge (`rechimerify_origins:chimera_race`) for **Origins-NeoForge** (`origins`) and **NeoOrigins** (`neoorigins`). Demonstrates `RaceSelectPromptEvent` coordination, transactional `ChimeraRaces.setPlayerRace`, and strict soft-compat package isolation.
+- **`rechimerify-mowzies`** (`:addons:mowzies`, `modId = "rechimerify_mowzies"`): unofficial, fan-made compatibility add-on for **[Mowzie's Mobs](https://www.curseforge.com/minecraft/mc-mods/mowzies-mobs)** by BobMowzie et al. — full donor, organ ability, DNA skill, milestone, and hybrid client model integration (15 donors, 24 `RaceForm`s, 17 pre-baked geometry JSONs, 8 custom `OrganAbility`s, 14 DNA `Skill`s, and 2 `LibraryMilestone`s). Demonstrates:
+  - Player-attributed `SkillToolkit.dealDamage` + `SkillDamage` (`DamageTypes.FREEZE`, `DamageTypes.ON_FIRE`) and non-melee ranged hits (`thrown`, `indirectMagic`, `sonicBoom`) verified by live flesh-drop and ranged-vs-melee `@GameTest`s.
+  - Built-in GeckoLib 4 auto-detection paired with a thin `DonorRenderAdapter` (`MowzieGeckoRenderAdapter` + `MowzieActorSync`), a custom engine-agnostic `DonorModelSource` for LLibrary rigs (`MowzieLLibraryModelSource`), and the `DonorVisuals.resolveFallbackModel` decorator pattern (`UmvuthanaCompositeModelSource` / `UmvuthanaCompositeModelInstance` for 6 composite masks).
+  - Reflection-free client smoke verification and geometry export (`MowziesDonorAuditor` calling `DonorVisuals.resolveModel` + `DonorGeometryExporter.bake`).
+- **`rechimerify-cataclysm`** (`:addons:cataclysm`, `modId = "rechimerify_cataclysm"`): unofficial, fan-made compatibility add-on for **[L_Ender's Cataclysm](https://www.curseforge.com/minecraft/mc-mods/lendercataclysm)** by L_Ender (36 donors, 40 `RaceForm`s, 26 custom `OrganAbility`s, 20 DNA `Skill`s, and 4 `LibraryMilestone`s). Demonstrates a custom `DonorModelSource` built for Lionfish API rigs paired with `DonorLayerProvider` for multi-layer and emissive rendering.
+
+---
+
+## 8. License & Third-Party Add-on Policy
+
+ReChimerify is released under a custom **All Rights Reserved** license — see [LICENSE](LICENSE) (also packaged as `META-INF/LICENSE` in all published JARs) for full terms. Third-party add-ons are explicitly permitted under the following rules:
+
+- **Own License & Public API Only:** You may develop, distribute, and license independent add-ons compiling against the public API (`net.gamev.rechimerify.api.*` / `rechimerify-api-*.jar` / `rechimerify-*-api.jar`). Only the public API is supported; targeting internal packages, reflection, or mixins into ReChimerify is unsupported with no compatibility guarantees.
+- **No Bundling or Redistribution:** Add-ons must require an installed copy of original ReChimerify and must never bundle, embed, redistribute, or commit ReChimerify JARs, classes, or assets to public Git repositories.
+- **Attribution & Unofficial Status:** Clearly label your project as an unofficial/third-party add-on for ReChimerify, link to an official ReChimerify page, and do not impersonate ReChimerify or use its logo as your own.
+- **Monetization:** Standard platform creator reward programs (**CurseForge Rewards** / **Modrinth Creator Monetization**) are allowed for compliant add-ons. Direct sales, paywalls, paid early access, and real-money trading (RMT) are prohibited.
