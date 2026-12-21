@@ -1,6 +1,6 @@
-# ReChimerify Datapacks & Server Administration (0.6.1)
+# ReChimerify Datapacks & Server Administration (0.6.2)
 
-ReChimerify **0.6.1** provides three reloadable datapack registries synchronized automatically to clients on join and `/reload` (each with a `1 MiB` network sync budget), plus operator commands, GameRules, per-world server config, and client config.
+ReChimerify **0.6.2** provides three reloadable datapack registries synchronized automatically to clients on join and `/reload` via zlib-compressed chunked packets (up to `16 MiB` uncompressed / `64 × 256 KiB` compressed chunks per table), plus operator commands, GameRules, per-world server config, and client config.
 
 For a standalone datapack in Minecraft **1.21.1**, place a `pack.mcmeta` (`pack_format: 48`) in `<world>/datapacks/<pack_name>/`:
 
@@ -19,7 +19,7 @@ Apply changes in a running world with `/reload` and verify with `/datapack list 
 
 ## 1. Organ Traits (`data/<ns>/rechimerify_traits/*.json`)
 
-Parsed by `TraitReloadService` over registered `BaseRace.defaultTraits()` and `RegisterOrganTraitsEvent`. Up to `512` species entries and up to `32` patch layers per species are supported (`1 MiB` sync budget). Individual malformed trait files log an error and are skipped; table-level publish failures keep the previous table.
+Parsed by `TraitReloadService` over registered `BaseRace.defaultTraits()` and `RegisterOrganTraitsEvent`. Up to `4096` species entries and up to `32` patch layers per species are supported (`16 MiB` uncompressed chunked sync budget). Individual malformed trait files log an error and are skipped; table-level publish failures keep the previous table.
 
 ### Top-Level Fields
 
@@ -93,7 +93,7 @@ Verify active traits on a wearer with `/rechimerify debug traits @s`.
 
 ## 2. Adaptation Sources (`data/<ns>/rechimerify_adaptations/*.json`)
 
-Parsed atomically by `AdaptationReloadService` over `DonorRace.adaptationGrants()` and `RegisterAdaptationSourcesEvent`. Entity-type tags expand into concrete species when NeoForge fires `TagsUpdatedEvent` (`SERVER_DATA_LOAD`). Table limits: up to `256` adaptations, `256` normalized entries per rule, and `4096` distinct source species per rule (`1 MiB` sync budget). If any file is invalid or references an unknown adaptation or entity type, the entire reload safely keeps the previous table.
+Parsed atomically by `AdaptationReloadService` over `DonorRace.adaptationGrants()` and `RegisterAdaptationSourcesEvent`. Entity-type tags expand into concrete species when NeoForge fires `TagsUpdatedEvent` (`SERVER_DATA_LOAD`). Table limits: up to `1024` adaptations, `256` normalized entries per rule, and `4096` distinct source species per rule (`16 MiB` uncompressed chunked sync budget). If any file is invalid or references an unknown adaptation or entity type, the entire reload safely keeps the previous table.
 
 ### Fields
 
@@ -133,7 +133,7 @@ Each entry in `sources` specifies **exactly one** of:
 
 ## 3. DNA Library Milestones (`data/<ns>/rechimerify_milestones/*.json`)
 
-Parsed atomically by `MilestoneReloadService` over the `rechimerify:library_milestone` registry (`21` built-in milestones across 3 tiers) and `RegisterLibraryMilestonesEvent`. Up to `512` milestones total, `32` modifiers per milestone, and composite condition nesting depth up to `8`.
+Parsed atomically by `MilestoneReloadService` over the `rechimerify:library_milestone` registry (`21` built-in milestones across 3 tiers) and `RegisterLibraryMilestonesEvent`. Up to `2048` milestones total, `32` modifiers per milestone, and composite condition nesting depth up to `8` (`16 MiB` uncompressed chunked sync budget).
 
 ### Top-Level Fields
 
@@ -182,7 +182,7 @@ Parsed atomically by `MilestoneReloadService` over the `rechimerify:library_mile
 - `rechimerify:universal_connectors` (`Boolean`, default `false`)
 - `rechimerify:hand_digestion` (`Boolean`, default `false`)
 
-Global DNA Library storage holds up to `256` mastered/archived variants (`GenomeProgression.MASTERY_LIMIT`).
+Global DNA Library storage holds up to `4096` mastered/archived variants (`GenomeProgression.MASTERY_LIMIT`).
 
 <details>
 <summary>Built-in <code>RaceTags</code> (38) and <code>SpeciesClass</code> rarities (5)</summary>
@@ -227,7 +227,7 @@ Inspect active milestones and stat totals in-game with `/rechimerify milestones 
 | `/rechimerify race set <target> <race_id>` | Level 2 | Assigns a compatible race to a living entity (`PlayableRace` for players, non-playable/non-null for mobs). |
 | `/rechimerify race reset [<player>]` | Level 2 | Clears origin race (keeping DNA and presets) and re-runs the selection prompt (defaults to self). |
 | `/rechimerify race select` | Level 2, or all players if `allowRaceReselectCommand = true` | Reopens race selection if unassigned, or anytime (clearing current race once sent) when reselect is enabled in config. |
-| `/rechimerify grant <player> all` | Level 2 | Grants 100% DNA across catalog variants (up to the `256`-variant storage limit) and refills biomass. |
+| `/rechimerify grant <player> all` | Level 2 | Grants 100% DNA across catalog variants (up to the `4096`-variant storage limit) and refills biomass. |
 | `/rechimerify grant <player> stage1` | Level 2 | Grants 4 samples for every species tagged `rechimerify:stage_1_kit` (`15` built-in starter species). |
 | `/rechimerify grant <player> <entity> [<samples>]` | Level 2 | Grants `1–64` samples (default `2`) for the species' representative variant. |
 | `/rechimerify reset <player> [all]` | Level 2 | Resets DNA, digestion, mastery, cooldowns, active statuses, presets, and bindings, returning to native body with `100` biomass (keeps origin race). |
@@ -266,6 +266,21 @@ defaultFallbackRace = "rechimerify:human"
 ```toml
 # Show translucent ReChimerify keybind hints to the right of the crosshair.
 showHudHints = true
+
+# First-person and third-person camera adjustments for chimera anatomy.
+[camera]
+# Automatically pull back the third-person camera based on chimera hitbox size.
+adaptiveThirdPersonCamera = true
+# Multiplier for extra third-person camera distance (1.0 = default curve, 0.5 = closer, 2.0 = farther).
+# Range: 0.5 ~ 2.0
+thirdPersonCameraScale = 1.0
+# Move the first-person camera and crosshair raycast to the chimera's primary head 3D position.
+firstPersonHeadCamera = true
+# Fraction of horizontal X/Z head offset applied in first person (1.0 = full head position, 0.0 = vertical Y only).
+# Range: 0.0 ~ 1.0
+firstPersonHeadOffsetScale = 1.0
+# Smoothly fly the first-person camera along with the head biomass during morph animations.
+morphCameraTransition = true
 
 # Show learned skills of each rarity in the Skills menu.
 [skillFilters]

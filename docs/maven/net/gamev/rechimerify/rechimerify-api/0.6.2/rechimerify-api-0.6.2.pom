@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd" xmlns="http://maven.apache.org/POM/4.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>net.gamev.rechimerify</groupId>
+  <artifactId>rechimerify-api</artifactId>
+  <version>0.6.2</version>
+  <name>ReChimerify API</name>
+  <description>Public compile-time add-on API for ReChimerify (Minecraft 1.21.1, NeoForge).</description>
+  <url>https://github.com/vokaptv/ReChimerify-API</url>
+  <licenses>
+    <license>
+      <name>All Rights Reserved (Custom Add-on API License)</name>
+      <url>https://github.com/vokaptv/ReChimerify-API/blob/main/LICENSE</url>
+    </license>
+  </licenses>
+</project>

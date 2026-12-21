@@ -1,6 +1,6 @@
 # ReChimerify Add-on Developer Guide (API v6)
 
-ReChimerify **0.6.1** exposes a compile-time isolated public API (`ChimeraApi.API_VERSION = 6`) for Minecraft **1.21.1** / NeoForge **21.1.x** (`[21.1.197,21.2)`) / Java **21**. Built-in mod content (`src/content`) compiles against the exact same public common API, giving external add-ons first-class access to races, organs, skills, statuses, progression, and custom client models.
+ReChimerify **0.6.2** exposes a compile-time isolated public API (`ChimeraApi.API_VERSION = 6`) for Minecraft **1.21.1** / NeoForge **21.1.x** (`[21.1.197,21.2)`) / Java **21**. Built-in mod content (`src/content`) compiles against the exact same public common API, giving external add-ons first-class access to races, organs, skills, statuses, progression, and custom client models.
 
 See also: [README.md](README.md) · [DATAPACKS.md](DATAPACKS.md) · [LICENSE](LICENSE)
 
@@ -28,7 +28,7 @@ dependencies {
 
 IntelliJ IDEA automatically downloads `rechimerify-api-0.6.1-sources.jar` alongside `rechimerify-api`, giving you full public API source navigation and Javadoc in the IDE.
 
-> **Local / internal development:** When developing alongside the core repository locally, run `.\gradlew.bat publishToMavenLocal --no-daemon` in `ReChimerify` and consume `mavenLocal()` with `compileOnly "net.gamev.rechimerify:rechimerify:0.6.1:api"` (or `net.gamev.rechimerify:rechimerify-api:0.6.1`) and `localRuntime "net.gamev.rechimerify:rechimerify:0.6.1"`.
+> **Local / internal development:** When developing alongside the core repository locally, run `.\gradlew.bat publishToMavenLocal --no-daemon` in `ReChimerify` and consume `mavenLocal()` with `compileOnly "net.gamev.rechimerify:rechimerify:0.6.2:api"` (or `net.gamev.rechimerify:rechimerify-api:0.6.2`) and `localRuntime "net.gamev.rechimerify:rechimerify:0.6.2"`.
 
 Declare the dependency in your add-on's `META-INF/neoforge.mods.toml`:
 
@@ -36,13 +36,13 @@ Declare the dependency in your add-on's `META-INF/neoforge.mods.toml`:
 [[dependencies.exampleaddon]]
 modId = "rechimerify"
 type = "required"
-versionRange = "[0.6.1,0.7)"
+versionRange = "[0.6.2,0.7)"
 ordering = "AFTER"
 side = "BOTH"
 ```
 
 **Isolation rules:**
-- Import **only** types under `net.gamev.rechimerify.api.*` (verified by `checkAddonApi` on `rechimerify-api-0.6.1.jar` / `rechimerify-0.6.1-api.jar`).
+- Import **only** types under `net.gamev.rechimerify.api.*` (verified by `checkAddonApi` on `rechimerify-api-0.6.1.jar` / `rechimerify-0.6.2-api.jar`).
 - Never reference `net.gamev.rechimerify.api.client.*` (or Minecraft/NeoForge client classes) from common or dedicated-server code; register client visuals and model sources strictly on `Dist.CLIENT` (recommended: enforce via a `jdeps` client-side isolation gate in your add-on build).
 - `net.gamev.rechimerify.api.client.*` contains **zero** GeckoLib imports: model resolution helpers such as `DonorVisuals.resolveModel(...)` and `DonorVisuals.resolveFallbackModel(...)` are completely engine-agnostic. If your add-on interacts directly with GeckoLib, LLibrary, Origins, or another third-party mod's classes, isolate those references inside dedicated `compat` packages behind a `ModList.get().isLoaded(...)` guard.
 
@@ -56,10 +56,10 @@ ReChimerify creates **8 synchronized NeoForge registries** (`sync(true)`). All k
 |---|---|---|---|
 | `ChimeraRegistries.RACES` | `rechimerify:race` | `BaseRace` | `ChimeraRaces.KEY` (`PlayableRace`, `DonorRace`, `SpecialRace`) |
 | `ChimeraRegistries.ORGAN_ABILITIES` | `rechimerify:organ_ability` | `OrganAbility` | `ChimeraBehaviors.KEY` (indexed into `HookIndex`) |
-| `ChimeraRegistries.SKILLS` | `rechimerify:skill` | `Skill` | `ChimeraSkills.KEY` (`ACTIVE` and `PASSIVE`; max `256`) |
-| `ChimeraRegistries.ADAPTATIONS` | `rechimerify:adaptation` | `Adaptation` | `ChimeraAdaptations.KEY` (max `256`) |
+| `ChimeraRegistries.SKILLS` | `rechimerify:skill` | `Skill` | `ChimeraSkills.KEY` (`ACTIVE` and `PASSIVE`; max `2048`) |
+| `ChimeraRegistries.ADAPTATIONS` | `rechimerify:adaptation` | `Adaptation` | `ChimeraAdaptations.KEY` (max `1024`) |
 | `ChimeraRegistries.PROGRESSION_STATS` | `rechimerify:progression_stat` | `ProgressionStat<?>` | Typed progression stat keys |
-| `ChimeraRegistries.LIBRARY_MILESTONES` | `rechimerify:library_milestone` | `LibraryMilestone` | 3-tier DNA Library milestones (max `512`) |
+| `ChimeraRegistries.LIBRARY_MILESTONES` | `rechimerify:library_milestone` | `LibraryMilestone` | 3-tier DNA Library milestones (max `2048`) |
 | `ChimeraRegistries.STATUS_TYPES` | `rechimerify:status_type` | `StatusType<?>` | Declarative active statuses (max `32` persisted per entity) |
 | `ChimeraRegistries.STATUS_SYNC_KEYS` | `rechimerify:status_sync_key` | `StatusSyncKey<?>` | Extensible `TRACKING` / `OWNER` synced status values |
 
@@ -72,9 +72,9 @@ Add-ons may also register declaratively through the `ServiceLoader` SPI `net.gam
 All snapshots are immutable and safe to read on the current logical game thread. Server mutations execute transactionally and sync automatically.
 
 - **`ChimeraApi`** — primary entry point:
-  - `ChimeraApi.subject(LivingEntity)` → **`ChimeraSubject`** exposing `entity()`, `race()`, `canAct()`, `capability(Class)`, `hasCapability(Class)`, and six views: `anatomy()`, `progression()`, `forms()`, `skills()`, `statuses()`, `diet()`.
-  - `ChimeraApi.toolkit()` → **`SkillToolkit`** composable movement, targeting, combat, overlay, projectile, cloud, attribute, and stance primitives.
-  - Shortcuts: `races(Level)`, `race(LivingEntity)`, `anatomy(LivingEntity)`, `resolve(LivingEntity)`, `progression(Player)`, `snapshot(Player)`, `stat(Player, ProgressionStat<T>)`, `biomass(Player)`, `trySpendBiomass(ServerPlayer, float)`, `addBiomass(ServerPlayer, float)`, `switchForm(ServerPlayer, int)`, `organTraits(Level)`.
+  - `ChimeraApi.subject(LivingEntity)` → **`ChimeraSubject`** exposing `entity()`, `race()`, `canAct()`, `eyePosition()` *(added in `0.6.2`, available via `mavenLocal()` / `0.6.2`)*, `capability(Class)`, `hasCapability(Class)`, and six views: `anatomy()` (including `AnatomyView.syncHeadCamera(float bodyYaw, float horizontalScale)` *(since `0.6.2`)*), `progression()`, `forms()`, `skills()`, `statuses()`, `diet()`.
+  - `ChimeraApi.toolkit()` → **`SkillToolkit`** composable movement, targeting, combat, overlay, projectile, cloud, attribute, and stance primitives, plus `eyePosition(LivingEntity)` *(since `0.6.2`)*.
+  - Shortcuts: `races(Level)`, `race(LivingEntity)`, `anatomy(LivingEntity)`, `resolve(LivingEntity)`, `eyePosition(LivingEntity)` *(since `0.6.2`)*, `progression(Player)`, `snapshot(Player)`, `stat(Player, ProgressionStat<T>)`, `biomass(Player)`, `trySpendBiomass(ServerPlayer, float)`, `addBiomass(ServerPlayer, float)`, `switchForm(ServerPlayer, int)`, `organTraits(Level)`.
 - **`ChimeraRaces`** — `of(Entity|LivingEntity)`, `donorRace(ResourceLocation)`, `find(ResourceLocation)`, `all()`, `selectable()`, `donors()`, `setPlayerRace(ServerPlayer, BaseRace)`, `resetPlayerRace(ServerPlayer)`.
 - **`ChimeraSkills`** — `all()`, `dnaSkills()`, `find(ResourceLocation)`, `grantedBy(ResourceLocation)`, `isLearned(Player, Skill)`, `isEnabled(Player, Skill)`, `enabledSkills(Player)`, `masteryPoints(Player, Skill)`, `remainingCooldown(Player, Skill)`, `setEnabled(ServerPlayer, Skill, boolean)`, `activate(ServerPlayer, Skill)`, `addMasteryPoints(ServerPlayer, Skill, int)`.
 - **`ChimeraForms`** — `assemblyCodec()`, `preview(LivingEntity, AssemblyState)`, `preset(Player, int)`, `quickSlots(Player)`, `switchForm(ServerPlayer, int)`, `save(...)`, `delete(...)`, `bind(...)`, `apply(LivingEntity, AssemblyState, AssemblyState)`.
@@ -82,7 +82,7 @@ All snapshots are immutable and safe to read on the current logical game thread.
 - **`ChimeraBehaviors`** — `find(ResourceLocation)`, `allIds()`, `active(LivingEntity)` for organ ability lookup and active-count queries.
 - **`ChimeraAdaptations`** — `all()`, `find(ResourceLocation)`, `has(Player, ResourceLocation)`, `active(Player)`, `grant(ServerPlayer, ResourceLocation)`, `revoke(ServerPlayer, ResourceLocation)`.
 - **`ChimeraMilestones`** — `all()`, `all(boolean clientSide)`, `find(ResourceLocation)`, `find(ResourceLocation, boolean clientSide)`, `isReached(Player, ResourceLocation)`, `reached(Player)`.
-- **`ReChimerifyServices`** — low-level SPI backing the facades (`races()`, `anatomy()`, `behaviors()`, `adaptations()`, `milestones()`, `skills()`, `forms()`, `diet()`).
+- **`ReChimerifyServices`** — low-level SPI backing the facades (`races()`, `anatomy()`, `behaviors()`, `adaptations()`, `milestones()`, `skills()`, `forms()`, `diet()`), plus `ReChimerifyServices.find()` (optional lookup without throwing when unbound) and `AnatomyService.eyePosition(LivingEntity)` *(both added in `0.6.2`, available via `mavenLocal()` / `0.6.2`)*.
 
 ---
 
@@ -230,6 +230,8 @@ var tideHeart = skills.register("tide_heart", id -> Skill.passiveBuilder(id)
         .build());
 ```
 
+> **Primary-head eye origin in `0.6.2`:** In `0.6.2` (available via `mavenLocal()` / `0.6.2`), `SkillContext.capture(...)` automatically raycasts from the caster's effective primary-head eye position (`ChimeraApi.eyePosition(player)` / `ctx.eyePosition()` / `ctx.subject().eyePosition()` / `ctx.toolkit().eyePosition(entity)`), accounting for first-person head offsets and wall clipping. Prefer `ctx.eyePosition()` over raw `ctx.player().getEyePosition()` when spawning skill projectiles, rays, or breath particles so they align with the player's primary head.
+
 #### Skill Damage Attribution & Ranged vs. Melee Semantics
 
 When dealing damage from custom `Skill` or `OrganAbility` code, always pay attention to both **player attribution** and **damage-type semantics**:
@@ -363,7 +365,8 @@ ReChimerify includes built-in optional client support for **GeckoLib 4 (`[4.7.5,
   - Box UV and Per-Face UV, `cube.rotation` + `cube.pivot`, `mirror`/`inflate`, and renderer `scaleWidth`/`scaleHeight`.
   - `GeoModel.getRenderType` base pass plus automatic `AutoGlowingGeoLayer` emissive pass.
   - Per-wearer actor state sync (including `attackAnim`/`swinging`/`hurtTime`/`hurtDuration` and level-change isolation via `cached.level() == level`) and `handleAnimations` / `setCustomAnimations` sampling (including dynamic `GeoBone.setHidden` / `isHidingChildren`) with full singleton `BakedGeoModel` rollback.
-  - Pair with `DonorVisuals.register(modelId, customAdapter)` whenever a GeckoLib mob only needs custom `DonorRenderAdapter.prepareActor` / `syncPoseState` overrides (no custom `DonorModelSource` required).
+  - Automatic root-carrier `posY` normalization: during live animation sampling, vertical translation (`posY`) on any shared root-carrier bone chain whose subtree contains 100% of the model's cube-bearing bones is clamped back to rest `initialOffsetY` without altering `restPose()` or connectors, preventing levitation or ground sinking on GeckoLib models with root idle vertical offsets.
+  - Pair with `DonorVisuals.register(modelId, customAdapter)` whenever a GeckoLib mob only needs custom `DonorRenderAdapter.prepareActor` / `syncPoseState` overrides (no custom `DonorModelSource` required), or attach additive passes via `DonorVisuals.registerLayerProvider(modelId, DonorLayerProvider)` and pose adjustments via `DonorVisuals.registerPoseDecorator(modelId, DonorPoseDecorator)`.
 - **Decorating built-in models (recommended pattern):** when a mob needs custom non-`AutoGlowingGeoLayer` render layers or multi-layer skin/mask composition, register a `DonorModelSource` via `DonorVisuals.registerModelSource(modelId, ...)` and call `DonorVisuals.resolveFallbackModel(profile, variant, entityType)` inside it. `resolveFallbackModel` bypasses explicit `DonorVisuals` registrations to return the underlying built-in GeckoLib `DonorModelInstance` without recursion, allowing your decorator to wrap `renderLayers`/`samplePose`/`drawBone` and forward `close()`:
 
 ```java
@@ -429,7 +432,7 @@ JsonObject fromCustom  = DonorGeometryExporter.bake(profile, customModelInstance
 
 ## 7. Companion Add-on Examples (`ReChimerify-Addons`)
 
-Three reference add-ons maintained by the ReChimerify team and compiled strictly against `net.gamev.rechimerify:rechimerify:0.6.1:api` (enforcing `checkApiOnly`, `checkClientSideIsolation`, and `checkCompatIsolation` via `jdeps`) live in the companion `ReChimerify-Addons` multi-project repository. Each is an **unofficial, fan-made compatibility add-on** with respect to the third-party mod it integrates, is **not affiliated with or endorsed by** the authors of [Mowzie's Mobs](https://www.curseforge.com/minecraft/mc-mods/mowzies-mobs), [L_Ender's Cataclysm](https://www.curseforge.com/minecraft/mc-mods/lendercataclysm), Origins-NeoForge, or NeoOrigins, and bundles no third-party assets or code:
+Four reference add-ons maintained by the ReChimerify team and compiled strictly against `net.gamev.rechimerify:rechimerify:0.6.2:api` (enforcing `checkApiOnly`, `checkClientSideIsolation`, and `checkCompatIsolation` via `jdeps`) live in the companion `ReChimerify-Addons` multi-project repository. Each is an **unofficial, fan-made compatibility add-on** with respect to the third-party mod it integrates, is **not affiliated with or endorsed by** the authors of [Mowzie's Mobs](https://www.curseforge.com/minecraft/mc-mods/mowzies-mobs), [L_Ender's Cataclysm](https://www.curseforge.com/minecraft/mc-mods/lendercataclysm), [Antarchy](https://www.curseforge.com/minecraft/mc-mods/antarchy), Origins-NeoForge, or NeoOrigins, and bundles no third-party assets or code:
 
 - **`rechimerify-origins`** (`:addons:origins`, `modId = "rechimerify_origins"`): unofficial compatibility add-on providing a native Java `PowerType` bridge (`rechimerify_origins:chimera_race`) for **Origins-NeoForge** (`origins`) and **NeoOrigins** (`neoorigins`). Demonstrates `RaceSelectPromptEvent` coordination, transactional `ChimeraRaces.setPlayerRace`, and strict soft-compat package isolation.
 - **`rechimerify-mowzies`** (`:addons:mowzies`, `modId = "rechimerify_mowzies"`): unofficial, fan-made compatibility add-on for **[Mowzie's Mobs](https://www.curseforge.com/minecraft/mc-mods/mowzies-mobs)** by BobMowzie et al. — full donor, organ ability, DNA skill, milestone, and hybrid client model integration (15 donors, 24 `RaceForm`s, 17 pre-baked geometry JSONs, 8 custom `OrganAbility`s, 14 DNA `Skill`s, and 2 `LibraryMilestone`s). Demonstrates:
@@ -437,6 +440,7 @@ Three reference add-ons maintained by the ReChimerify team and compiled strictly
   - Built-in GeckoLib 4 auto-detection paired with a thin `DonorRenderAdapter` (`MowzieGeckoRenderAdapter` + `MowzieActorSync`), a custom engine-agnostic `DonorModelSource` for LLibrary rigs (`MowzieLLibraryModelSource`), and the `DonorVisuals.resolveFallbackModel` decorator pattern (`UmvuthanaCompositeModelSource` / `UmvuthanaCompositeModelInstance` for 6 composite masks).
   - Reflection-free client smoke verification and geometry export (`MowziesDonorAuditor` calling `DonorVisuals.resolveModel` + `DonorGeometryExporter.bake`).
 - **`rechimerify-cataclysm`** (`:addons:cataclysm`, `modId = "rechimerify_cataclysm"`): unofficial, fan-made compatibility add-on for **[L_Ender's Cataclysm](https://www.curseforge.com/minecraft/mc-mods/lendercataclysm)** by L_Ender (36 donors, 40 `RaceForm`s, 26 custom `OrganAbility`s, 20 DNA `Skill`s, and 4 `LibraryMilestone`s). Demonstrates a custom `DonorModelSource` built for Lionfish API rigs paired with `DonorLayerProvider` for multi-layer and emissive rendering.
+- **`rechimerify-antarchy`** (`:addons:antarchy`, `modId = "rechimerify_antarchy"`): unofficial, fan-made compatibility add-on for **[Antarchy](https://www.curseforge.com/minecraft/mc-mods/antarchy)** by CraisinLord et al. (52 donors, 75 `RaceForm`s including 4 `MYTHIC` titans, 48 pre-baked geometry JSONs, 51 custom `OrganAbility`s, 50 DNA `Skill`s, and 5 `LibraryMilestone`s). Demonstrates built-in GeckoLib 4 auto-detection with root-carrier `posY` grounding normalization, `DonorLayerProvider` for emissive and enchanted-glint layers, and multi-variant / multi-phase donor forms.
 
 ---
 
