@@ -1,6 +1,6 @@
-# ReChimerify Add-on Developer Guide (API v6)
+# ReChimerify Add-on Developer Guide (API v7)
 
-ReChimerify **0.6.2** exposes a compile-time isolated public API (`ChimeraApi.API_VERSION = 6`) for Minecraft **1.21.1** / NeoForge **21.1.x** (`[21.1.197,21.2)`) / Java **21**. Built-in mod content (`src/content`) compiles against the exact same public common API, giving external add-ons first-class access to races, organs, skills, statuses, progression, and custom client models.
+ReChimerify **0.6.5** exposes a compile-time isolated public API (`ChimeraApi.API_VERSION = 7`) for Minecraft **1.21.1** / NeoForge **21.1.x** (`[21.1.197,21.2)`) / Java **21**. Built-in mod content (`src/content`) compiles against the exact same public common API, giving external add-ons first-class access to races, organs, skills (including holdable active skills), statuses, progression, and custom client models. The on-disk save schema (`SCHEMA_VERSION = 6`) is unchanged from API v6.
 
 See also: [README.md](README.md) · [DATAPACKS.md](DATAPACKS.md) · [LICENSE](LICENSE)
 
@@ -18,17 +18,17 @@ repositories {
 }
 
 dependencies {
-    compileOnly "net.gamev.rechimerify:rechimerify-api:0.6.1"
-    // Runtime mod JAR for dev testing (replace <fileId> with the CurseForge file ID for ReChimerify 0.6.1):
+    compileOnly "net.gamev.rechimerify:rechimerify-api:0.6.5"
+    // Runtime mod JAR for dev testing (replace <fileId> with the CurseForge file ID for ReChimerify 0.6.5):
     // localRuntime "curse.maven:rechimerify-1839266:<fileId>"
     // Or via Modrinth Maven (when published there):
     // localRuntime "maven.modrinth:rechimerify:<version>"
 }
 ```
 
-IntelliJ IDEA automatically downloads `rechimerify-api-0.6.1-sources.jar` alongside `rechimerify-api`, giving you full public API source navigation and Javadoc in the IDE.
+IntelliJ IDEA automatically downloads `rechimerify-api-0.6.5-sources.jar` alongside `rechimerify-api`, giving you full public API source navigation and Javadoc in the IDE.
 
-> **Local / internal development:** When developing alongside the core repository locally, run `.\gradlew.bat publishToMavenLocal --no-daemon` in `ReChimerify` and consume `mavenLocal()` with `compileOnly "net.gamev.rechimerify:rechimerify:0.6.2:api"` (or `net.gamev.rechimerify:rechimerify-api:0.6.2`) and `localRuntime "net.gamev.rechimerify:rechimerify:0.6.2"`.
+> **Local / internal development:** When developing alongside the core repository locally, run `.\gradlew.bat publishToMavenLocal --no-daemon` in `ReChimerify` and consume `mavenLocal()` with `compileOnly "net.gamev.rechimerify:rechimerify:0.6.5:api"` (or `net.gamev.rechimerify:rechimerify-api:0.6.5`) and `localRuntime "net.gamev.rechimerify:rechimerify:0.6.5"`.
 
 Declare the dependency in your add-on's `META-INF/neoforge.mods.toml`:
 
@@ -36,13 +36,13 @@ Declare the dependency in your add-on's `META-INF/neoforge.mods.toml`:
 [[dependencies.exampleaddon]]
 modId = "rechimerify"
 type = "required"
-versionRange = "[0.6.2,0.7)"
+versionRange = "[0.6.5,0.7)"
 ordering = "AFTER"
 side = "BOTH"
 ```
 
 **Isolation rules:**
-- Import **only** types under `net.gamev.rechimerify.api.*` (verified by `checkAddonApi` on `rechimerify-api-0.6.1.jar` / `rechimerify-0.6.2-api.jar`).
+- Import **only** types under `net.gamev.rechimerify.api.*` (verified by `checkAddonApi` on `rechimerify-api-0.6.5.jar` / `rechimerify-0.6.5-api.jar`).
 - Never reference `net.gamev.rechimerify.api.client.*` (or Minecraft/NeoForge client classes) from common or dedicated-server code; register client visuals and model sources strictly on `Dist.CLIENT` (recommended: enforce via a `jdeps` client-side isolation gate in your add-on build).
 - `net.gamev.rechimerify.api.client.*` contains **zero** GeckoLib imports: model resolution helpers such as `DonorVisuals.resolveModel(...)` and `DonorVisuals.resolveFallbackModel(...)` are completely engine-agnostic. If your add-on interacts directly with GeckoLib, LLibrary, Origins, or another third-party mod's classes, isolate those references inside dedicated `compat` packages behind a `ModList.get().isLoaded(...)` guard.
 
@@ -56,7 +56,7 @@ ReChimerify creates **8 synchronized NeoForge registries** (`sync(true)`). All k
 |---|---|---|---|
 | `ChimeraRegistries.RACES` | `rechimerify:race` | `BaseRace` | `ChimeraRaces.KEY` (`PlayableRace`, `DonorRace`, `SpecialRace`) |
 | `ChimeraRegistries.ORGAN_ABILITIES` | `rechimerify:organ_ability` | `OrganAbility` | `ChimeraBehaviors.KEY` (indexed into `HookIndex`) |
-| `ChimeraRegistries.SKILLS` | `rechimerify:skill` | `Skill` | `ChimeraSkills.KEY` (`ACTIVE` and `PASSIVE`; max `2048`) |
+| `ChimeraRegistries.SKILLS` | `rechimerify:skill` | `Skill` | `ChimeraSkills.KEY` (`ACTIVE` — one-shot or holdable — and `PASSIVE`; max `2048`) |
 | `ChimeraRegistries.ADAPTATIONS` | `rechimerify:adaptation` | `Adaptation` | `ChimeraAdaptations.KEY` (max `1024`) |
 | `ChimeraRegistries.PROGRESSION_STATS` | `rechimerify:progression_stat` | `ProgressionStat<?>` | Typed progression stat keys |
 | `ChimeraRegistries.LIBRARY_MILESTONES` | `rechimerify:library_milestone` | `LibraryMilestone` | 3-tier DNA Library milestones (max `2048`) |
@@ -72,7 +72,7 @@ Add-ons may also register declaratively through the `ServiceLoader` SPI `net.gam
 All snapshots are immutable and safe to read on the current logical game thread. Server mutations execute transactionally and sync automatically.
 
 - **`ChimeraApi`** — primary entry point:
-  - `ChimeraApi.subject(LivingEntity)` → **`ChimeraSubject`** exposing `entity()`, `race()`, `canAct()`, `eyePosition()` *(added in `0.6.2`, available via `mavenLocal()` / `0.6.2`)*, `capability(Class)`, `hasCapability(Class)`, and six views: `anatomy()` (including `AnatomyView.syncHeadCamera(float bodyYaw, float horizontalScale)` *(since `0.6.2`)*), `progression()`, `forms()`, `skills()`, `statuses()`, `diet()`.
+  - `ChimeraApi.subject(LivingEntity)` → **`ChimeraSubject`** exposing `entity()`, `race()`, `canAct()`, `eyePosition()` *(added in `0.6.2`)*, `capability(Class)`, `hasCapability(Class)`, and six views: `anatomy()` (including `AnatomyView.syncHeadCamera(float bodyYaw, float horizontalScale)` *(since `0.6.2`)*), `progression()`, `forms()`, `skills()`, `statuses()`, `diet()` (including `DietView.biomassDrainPerSecond()` for the unified continuous biomass drain rate in biomass/second).
   - `ChimeraApi.toolkit()` → **`SkillToolkit`** composable movement, targeting, combat, overlay, projectile, cloud, attribute, and stance primitives, plus `eyePosition(LivingEntity)` *(since `0.6.2`)*.
   - Shortcuts: `races(Level)`, `race(LivingEntity)`, `anatomy(LivingEntity)`, `resolve(LivingEntity)`, `eyePosition(LivingEntity)` *(since `0.6.2`)*, `progression(Player)`, `snapshot(Player)`, `stat(Player, ProgressionStat<T>)`, `biomass(Player)`, `trySpendBiomass(ServerPlayer, float)`, `addBiomass(ServerPlayer, float)`, `switchForm(ServerPlayer, int)`, `organTraits(Level)`.
 - **`ChimeraRaces`** — `of(Entity|LivingEntity)`, `donorRace(ResourceLocation)`, `find(ResourceLocation)`, `all()`, `selectable()`, `donors()`, `setPlayerRace(ServerPlayer, BaseRace)`, `resetPlayerRace(ServerPlayer)`.
@@ -82,7 +82,7 @@ All snapshots are immutable and safe to read on the current logical game thread.
 - **`ChimeraBehaviors`** — `find(ResourceLocation)`, `allIds()`, `active(LivingEntity)` for organ ability lookup and active-count queries.
 - **`ChimeraAdaptations`** — `all()`, `find(ResourceLocation)`, `has(Player, ResourceLocation)`, `active(Player)`, `grant(ServerPlayer, ResourceLocation)`, `revoke(ServerPlayer, ResourceLocation)`.
 - **`ChimeraMilestones`** — `all()`, `all(boolean clientSide)`, `find(ResourceLocation)`, `find(ResourceLocation, boolean clientSide)`, `isReached(Player, ResourceLocation)`, `reached(Player)`.
-- **`ReChimerifyServices`** — low-level SPI backing the facades (`races()`, `anatomy()`, `behaviors()`, `adaptations()`, `milestones()`, `skills()`, `forms()`, `diet()`), plus `ReChimerifyServices.find()` (optional lookup without throwing when unbound) and `AnatomyService.eyePosition(LivingEntity)` *(both added in `0.6.2`, available via `mavenLocal()` / `0.6.2`)*.
+- **`ReChimerifyServices`** — low-level SPI backing the facades (`races()`, `anatomy()`, `behaviors()`, `adaptations()`, `milestones()`, `skills()`, `forms()`, `diet()`), plus `ReChimerifyServices.find()` (optional lookup without throwing when unbound) and `AnatomyService.eyePosition(LivingEntity)` *(both added in `0.6.2`)*.
 
 ---
 
@@ -95,7 +95,7 @@ All 11 events fire on `NeoForge.EVENT_BUS` on the server side. Transactional `Po
 | `RaceSelectPromptEvent` | Cancellable | Before sending the built-in race selection screen (`Reason`: `LOGIN_OR_RESPAWN`, `COMMAND_RESET`, `COMMAND_SELECT`). Cancel to suppress, edit `setOfferedRaces` / `setMandatory` / `setFallbackRaceId`, or call `assignRace(PlayableRace)`. |
 | `RaceChangeEvent` | `.Pre` (cancellable), `.Post` | Around origin race assignment/reset. `.Pre` can cancel or call `setTarget(BaseRace)`. |
 | `MorphEvent` | `.Pre` (cancellable), `.Post` | Around body morphs, preset switches, and collapse reverts. `.Pre` exposes `FormStats`, `loadZone()`, `slot()`, `isCollapseRevert()`, and `setBiomassCost(int)`. |
-| `SkillActivateEvent` | `.Pre` (cancellable), `.Post` | Around `SkillKind.ACTIVE` execution. `.Pre` can cancel or adjust `setBiomassCost(double)` / `setCooldownTicks(int)`. `.Post` reports `SkillResult`. |
+| `SkillActivateEvent` | `.Pre` (cancellable), `.Post` | Around `SkillKind.ACTIVE` execution (both one-shot and holdable starts). `.Pre` can cancel or adjust `setBiomassCost(double)` / `setCooldownTicks(int)`. `.Post` reports `SkillResult` (for holdable skills that continue holding, cooldown starts on hold stop rather than start). |
 | `DevourBiteEvent` | `.Pre` (cancellable), `.Post` | Around Devour Bite. `.Pre` can cancel or call `setDamage(float)`. `.Post` reports `damageDealt()`, `killed()`, `absorbed()`. |
 | `FoodEffectEvent` | Cancellable | Before applying a rolled `MobEffectInstance` from eaten or Devour-absorbed food. |
 | `AnatomyChangedEvent` | Non-cancellable | After a different `AssemblyState` commits on a `LivingEntity` (`previous()`, `current()`). |
@@ -230,7 +230,45 @@ var tideHeart = skills.register("tide_heart", id -> Skill.passiveBuilder(id)
         .build());
 ```
 
-> **Primary-head eye origin in `0.6.2`:** In `0.6.2` (available via `mavenLocal()` / `0.6.2`), `SkillContext.capture(...)` automatically raycasts from the caster's effective primary-head eye position (`ChimeraApi.eyePosition(player)` / `ctx.eyePosition()` / `ctx.subject().eyePosition()` / `ctx.toolkit().eyePosition(entity)`), accounting for first-person head offsets and wall clipping. Prefer `ctx.eyePosition()` over raw `ctx.player().getEyePosition()` when spawning skill projectiles, rays, or breath particles so they align with the player's primary head.
+#### Holdable Active Skills (API v7)
+
+`SkillKind` remains strictly `{ ACTIVE, PASSIVE }` (there is no separate `CHANNELED` kind). Any `ACTIVE` skill can opt into hold-to-sustain behavior via `Skill.Properties` / `Skill.ActiveBuilder` or by subclassing `Skill`:
+
+- **Configuration & getters:** `holdable()`, `holdable(boolean)` (`false` also clears `maxHeldTicks`), `maxHeldTicks(int)` (`0` = unlimited duration; any value `> 0` automatically enables `holdable`), and getters `isHoldable()`, `maxHeldTicks()`, `maxHeldTicks(Player)`, and `maxHeldTicks(ServerPlayer)`.
+- **Functional interfaces & builder hooks:** `Skill.HoldTickHandler` (`onHeld(ctx, heldTicks)`), `Skill.HoldEndHandler` (`onRelease(ctx, heldTicks)` / `onHeldStop(ctx, heldTicks)`), and `Skill.HoldCooldownFunction` (`holdCooldown((ctx, heldTicks) -> ticks)`). Registering `onHeld`, `onRelease`, or `onHeldStop` on `Skill.ActiveBuilder` enables `holdable` automatically.
+- **Lifecycle:**
+  1. `activate(SkillContext)` runs on press (for `isHoldable()` skills it defaults to `SkillResult.SUCCESS`, so you only need to implement `onHeld` unless you want custom start logic).
+  2. Immediately on the start tick, the server invokes `onHeld(ctx, 0)`. While it returns `true`, the server advances `onHeld(ctx, heldTicks)` (`1, 2, ...`) each tick until `onHeld` returns `false`, `maxHeldTicks` is reached, the player releases the key, or an interrupt/cleanup occurs (such as `INTERRUPTED`, death, logout, teleport, dimension/race/form change, slot rebind, `SPECTATOR`, or exhaustion collapse).
+  3. `onRelease(ctx, heldTicks)` runs **only** on voluntary key release (before `onHeldStop`).
+  4. `onHeldStop(ctx, heldTicks)` is guaranteed to run **exactly once** per successful start, regardless of why the hold ended.
+  5. `cooldownTicks(ctx, heldTicks)` is evaluated and started when the hold stops (not on press), scaling with load zone and organ cooldown modifiers. Up to 3 quick-key slots (`Z / X / C`) can be held concurrently and independently.
+- **Continuous drain & mastery helpers on `SkillContext`:**
+  - `ctx.tryDrainBiomass(double amount)` — honors `player.isCreative()` and `MetabolismCapability`, scales `amount` by `LoadZone` via `BiomassEconomy.adjustSkillCost(double, LoadZone)` without integer rounding, drains through upkeep, and feeds the unified continuous drain-rate tracker (`DietView.biomassDrainPerSecond()` / `ClientChimeraView.biomassDrainPerSecond()`). Returns `false` if biomass is insufficient.
+  - `ctx.awardMastery(int points)` — grants mastery points to the currently executing skill with batched syncing (syncs immediately when the visible mastery `%` changes).
+
+```java
+var reefStream = skills.register("reef_stream", id -> Skill.activeBuilder(id)
+        .rarity(SpeciesClass.MYTHIC)
+        .dna(ReefFishRace.SPECIES, DnaUnderstanding.ADVANCED)
+        .maxHeldTicks(100) // > 0 enables holdable automatically (0 = unlimited)
+        .onHeld((ctx, heldTicks) -> {
+            if (!ctx.tryDrainBiomass(0.25)) return false; // 5 biomass/sec at Steady
+            if (heldTicks % 10 == 0) {
+                ctx.awardMastery(10);
+            }
+            return true;
+        })
+        .onRelease((ctx, heldTicks) -> {
+            // Optional burst/finisher on voluntary release only
+        })
+        .onHeldStop((ctx, heldTicks) -> {
+            // Guaranteed cleanup once per successful start (release, empty biomass, interrupt, etc.)
+        })
+        .holdCooldown((ctx, heldTicks) -> 20 + heldTicks / 2)
+        .build());
+```
+
+> **Primary-head eye origin in `0.6.2`:** In `0.6.2`, `SkillContext.capture(...)` automatically raycasts from the caster's effective primary-head eye position (`ChimeraApi.eyePosition(player)` / `ctx.eyePosition()` / `ctx.subject().eyePosition()` / `ctx.toolkit().eyePosition(entity)`), accounting for first-person head offsets and wall clipping. Prefer `ctx.eyePosition()` over raw `ctx.player().getEyePosition()` when spawning skill projectiles, rays, or breath particles so they align with the player's primary head.
 
 #### Skill Damage Attribution & Ranged vs. Melee Semantics
 
@@ -426,13 +464,13 @@ JsonObject fromCustom  = DonorGeometryExporter.bake(profile, customModelInstance
 - **`RaceVisuals.register(raceId, new RaceVisuals.Presentation(icon, accentColor, badge))`** — customizes playable race cards on the race selection screen.
 - **`SkillVisuals.register(skillId, new SkillVisuals.Presentation(icon, player -> hint))`** — supplies GUI icons and dynamic tooltips in the Skills tab and HUD.
 - **`AdaptationVisuals.register(adaptationId, new AdaptationVisuals.Presentation(icon, accentColor, player -> hint))`** — registers icons, frame accent colors, and hints in the DNA Library.
-- **`ClientChimeraView`** — read-only client snapshot contract (`localPlayer()`, `subject(entity)`, `race(entity)`, `assembly(entity)`, `progression()`, `biomass()`, `formPresets()`, `statusValue(entity, key)`, `milestones()`). External client add-ons read client-side state via `ChimeraApi.subject(entity)` and the `ChimeraApi` / `ChimeraForms` / `ChimeraSkills` facades, which transparently resolve from the active `ClientSessionScope`.
+- **`ClientChimeraView`** — read-only client snapshot contract (`localPlayer()`, `subject(entity)`, `race(entity)`, `assembly(entity)`, `progression()`, `biomass()`, `biomassDrainPerSecond()`, `formPresets()`, `statusValue(entity, key)`, `milestones()`). External client add-ons read client-side state via `ChimeraApi.subject(entity)` and the `ChimeraApi` / `ChimeraForms` / `ChimeraSkills` facades, which transparently resolve from the active `ClientSessionScope`.
 
 ---
 
 ## 7. Companion Add-on Examples (`ReChimerify-Addons`)
 
-Four reference add-ons maintained by the ReChimerify team and compiled strictly against `net.gamev.rechimerify:rechimerify:0.6.2:api` (enforcing `checkApiOnly`, `checkClientSideIsolation`, and `checkCompatIsolation` via `jdeps`) live in the companion `ReChimerify-Addons` multi-project repository. Each is an **unofficial, fan-made compatibility add-on** with respect to the third-party mod it integrates, is **not affiliated with or endorsed by** the authors of [Mowzie's Mobs](https://www.curseforge.com/minecraft/mc-mods/mowzies-mobs), [L_Ender's Cataclysm](https://www.curseforge.com/minecraft/mc-mods/lendercataclysm), [Antarchy](https://www.curseforge.com/minecraft/mc-mods/antarchy), Origins-NeoForge, or NeoOrigins, and bundles no third-party assets or code:
+Four reference add-ons maintained by the ReChimerify team and compiled strictly against `net.gamev.rechimerify:rechimerify:0.6.5:api` (enforcing `checkApiOnly`, `checkClientSideIsolation`, and `checkCompatIsolation` via `jdeps`) live in the companion `ReChimerify-Addons` multi-project repository. Each is an **unofficial, fan-made compatibility add-on** with respect to the third-party mod it integrates, is **not affiliated with or endorsed by** the authors of [Mowzie's Mobs](https://www.curseforge.com/minecraft/mc-mods/mowzies-mobs), [L_Ender's Cataclysm](https://www.curseforge.com/minecraft/mc-mods/lendercataclysm), [Antarchy](https://www.curseforge.com/minecraft/mc-mods/antarchy), Origins-NeoForge, or NeoOrigins, and bundles no third-party assets or code:
 
 - **`rechimerify-origins`** (`:addons:origins`, `modId = "rechimerify_origins"`): unofficial compatibility add-on providing a native Java `PowerType` bridge (`rechimerify_origins:chimera_race`) for **Origins-NeoForge** (`origins`) and **NeoOrigins** (`neoorigins`). Demonstrates `RaceSelectPromptEvent` coordination, transactional `ChimeraRaces.setPlayerRace`, and strict soft-compat package isolation.
 - **`rechimerify-mowzies`** (`:addons:mowzies`, `modId = "rechimerify_mowzies"`): unofficial, fan-made compatibility add-on for **[Mowzie's Mobs](https://www.curseforge.com/minecraft/mc-mods/mowzies-mobs)** by BobMowzie et al. — full donor, organ ability, DNA skill, milestone, and hybrid client model integration (15 donors, 24 `RaceForm`s, 17 pre-baked geometry JSONs, 8 custom `OrganAbility`s, 14 DNA `Skill`s, and 2 `LibraryMilestone`s). Demonstrates:

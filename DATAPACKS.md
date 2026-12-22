@@ -1,6 +1,6 @@
-# ReChimerify Datapacks & Server Administration (0.6.2)
+# ReChimerify Datapacks & Server Administration (0.6.5)
 
-ReChimerify **0.6.2** provides three reloadable datapack registries synchronized automatically to clients on join and `/reload` via zlib-compressed chunked packets (up to `16 MiB` uncompressed / `64 × 256 KiB` compressed chunks per table), plus operator commands, GameRules, per-world server config, and client config.
+ReChimerify **0.6.5** provides three reloadable datapack registries synchronized automatically to clients on join and `/reload` via zlib-compressed chunked packets (up to `16 MiB` uncompressed / `64 × 256 KiB` compressed chunks per table), plus operator commands, GameRules, per-world server config, and client config.
 
 For a standalone datapack in Minecraft **1.21.1**, place a `pack.mcmeta` (`pack_format: 48`) in `<world>/datapacks/<pack_name>/`:
 

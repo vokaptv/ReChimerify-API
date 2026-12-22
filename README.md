@@ -3,7 +3,7 @@
 Public compile-time Add-on API, Maven repository, and developer documentation for **ReChimerify**.
 
 - **Minecraft:** `1.21.1` · **Loader:** NeoForge `21.1.x` (`[21.1.197,21.2)`) · **Java:** `21`
-- **Mod Version:** `0.6.1` · **API Version:** `ChimeraApi.API_VERSION = 6`
+- **Mod Version:** `0.6.5` · **API Version:** `ChimeraApi.API_VERSION = 7`
 - **Maven Repository:** `https://vokaptv.github.io/ReChimerify-API/maven` ([Repository Index](https://vokaptv.github.io/ReChimerify-API/))
 - **Official Mod Page:** [CurseForge](https://www.curseforge.com/minecraft/mc-mods/rechimerify) (Project ID: `1839266`)
 - **Community:** [Discord](https://discord.gg/SzxG8CK55)
@@ -24,13 +24,13 @@ repositories {
 }
 
 dependencies {
-    compileOnly "net.gamev.rechimerify:rechimerify-api:0.6.1"
-    // Runtime mod JAR for dev testing (replace <fileId> with the CurseForge file ID for ReChimerify 0.6.1):
+    compileOnly "net.gamev.rechimerify:rechimerify-api:0.6.5"
+    // Runtime mod JAR for dev testing (replace <fileId> with the CurseForge file ID for ReChimerify 0.6.5):
     // localRuntime "curse.maven:rechimerify-1839266:<fileId>"
 }
 ```
 
-IntelliJ IDEA automatically attaches `rechimerify-api-0.6.1-sources.jar` alongside `rechimerify-api`, giving you full public API source code and Javadoc in the IDE.
+IntelliJ IDEA automatically attaches `rechimerify-api-0.6.5-sources.jar` alongside `rechimerify-api`, giving you full public API source code and Javadoc in the IDE.
 
 ### 2. Declare the Dependency (`META-INF/neoforge.mods.toml`)
 
@@ -38,7 +38,7 @@ IntelliJ IDEA automatically attaches `rechimerify-api-0.6.1-sources.jar` alongsi
 [[dependencies.exampleaddon]]
 modId = "rechimerify"
 type = "required"
-versionRange = "[0.6.1,0.7)"
+versionRange = "[0.6.5,0.7)"
 ordering = "AFTER"
 side = "BOTH"
 ```
@@ -87,7 +87,7 @@ public final class ExampleSkills {
 
 | Document | Scope |
 |---|---|
-| [ADDON_API.md](ADDON_API.md) | Full Add-on Developer Guide (API v6): registries, `ChimeraModule` SPI, facades, 11 events, custom races/organs/skills/progression, and engine-agnostic client models |
+| [ADDON_API.md](ADDON_API.md) | Full Add-on Developer Guide (API v7): registries, `ChimeraModule` SPI, facades, 11 events, custom races/organs/skills/progression, and engine-agnostic client models |
 | [DATAPACKS.md](DATAPACKS.md) | Reloadable datapack schemas (`rechimerify_traits`, `rechimerify_adaptations`, `rechimerify_milestones`), operator commands, GameRules, and configs |
 | [LICENSE](LICENSE) | Full licensing terms and third-party add-on policy |
 
