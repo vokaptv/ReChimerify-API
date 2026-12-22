@@ -248,6 +248,7 @@ Inspect active milestones and stat totals in-game with `/rechimerify milestones 
 |---|---|---|
 | `rechimerifyAutoDefaultRace` | `false` | When `true`, players joining or respawning without a race are automatically assigned `race.defaultFallbackRace` without opening the selection screen or firing `RaceSelectPromptEvent`. |
 | `rechimerifyAutoHumanRace` | `false` | Backwards-compatible alias with identical behavior; enabling either rule activates auto-assignment. |
+| `rechimerifyGriefing` | `true` | Controls whether abilities from ReChimerify and its add-ons are allowed to break or modify blocks and the world environment (exposed to add-ons via `ChimeraApi.isAbilityGriefingEnabled(Level)` and `SkillContext.canGrief()`). |
 
 ### Per-World Server Config (`<world>/serverconfig/rechimerify-server.toml`)
 

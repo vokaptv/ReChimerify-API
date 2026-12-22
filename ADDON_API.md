@@ -74,7 +74,7 @@ All snapshots are immutable and safe to read on the current logical game thread.
 - **`ChimeraApi`** — primary entry point:
   - `ChimeraApi.subject(LivingEntity)` → **`ChimeraSubject`** exposing `entity()`, `race()`, `canAct()`, `eyePosition()` *(added in `0.6.2`)*, `capability(Class)`, `hasCapability(Class)`, and six views: `anatomy()` (including `AnatomyView.syncHeadCamera(float bodyYaw, float horizontalScale)` *(since `0.6.2`)*), `progression()`, `forms()`, `skills()`, `statuses()`, `diet()` (including `DietView.biomassDrainPerSecond()` for the unified continuous biomass drain rate in biomass/second).
   - `ChimeraApi.toolkit()` → **`SkillToolkit`** composable movement, targeting, combat, overlay, projectile, cloud, attribute, and stance primitives, plus `eyePosition(LivingEntity)` *(since `0.6.2`)*.
-  - Shortcuts: `races(Level)`, `race(LivingEntity)`, `anatomy(LivingEntity)`, `resolve(LivingEntity)`, `eyePosition(LivingEntity)` *(since `0.6.2`)*, `progression(Player)`, `snapshot(Player)`, `stat(Player, ProgressionStat<T>)`, `biomass(Player)`, `trySpendBiomass(ServerPlayer, float)`, `addBiomass(ServerPlayer, float)`, `switchForm(ServerPlayer, int)`, `organTraits(Level)`.
+  - Shortcuts: `races(Level)`, `race(LivingEntity)`, `anatomy(LivingEntity)`, `resolve(LivingEntity)`, `eyePosition(LivingEntity)` *(since `0.6.2`)*, `isAbilityGriefingEnabled(Level)` *(checks the `rechimerifyGriefing` game rule, defaulting to `true`)*, `progression(Player)`, `snapshot(Player)`, `stat(Player, ProgressionStat<T>)`, `biomass(Player)`, `trySpendBiomass(ServerPlayer, float)`, `addBiomass(ServerPlayer, float)`, `switchForm(ServerPlayer, int)`, `organTraits(Level)`.
 - **`ChimeraRaces`** — `of(Entity|LivingEntity)`, `donorRace(ResourceLocation)`, `find(ResourceLocation)`, `all()`, `selectable()`, `donors()`, `setPlayerRace(ServerPlayer, BaseRace)`, `resetPlayerRace(ServerPlayer)`.
 - **`ChimeraSkills`** — `all()`, `dnaSkills()`, `find(ResourceLocation)`, `grantedBy(ResourceLocation)`, `isLearned(Player, Skill)`, `isEnabled(Player, Skill)`, `enabledSkills(Player)`, `masteryPoints(Player, Skill)`, `remainingCooldown(Player, Skill)`, `setEnabled(ServerPlayer, Skill, boolean)`, `activate(ServerPlayer, Skill)`, `addMasteryPoints(ServerPlayer, Skill, int)`.
 - **`ChimeraForms`** — `assemblyCodec()`, `preview(LivingEntity, AssemblyState)`, `preset(Player, int)`, `quickSlots(Player)`, `switchForm(ServerPlayer, int)`, `save(...)`, `delete(...)`, `bind(...)`, `apply(LivingEntity, AssemblyState, AssemblyState)`.
@@ -82,7 +82,7 @@ All snapshots are immutable and safe to read on the current logical game thread.
 - **`ChimeraBehaviors`** — `find(ResourceLocation)`, `allIds()`, `active(LivingEntity)` for organ ability lookup and active-count queries.
 - **`ChimeraAdaptations`** — `all()`, `find(ResourceLocation)`, `has(Player, ResourceLocation)`, `active(Player)`, `grant(ServerPlayer, ResourceLocation)`, `revoke(ServerPlayer, ResourceLocation)`.
 - **`ChimeraMilestones`** — `all()`, `all(boolean clientSide)`, `find(ResourceLocation)`, `find(ResourceLocation, boolean clientSide)`, `isReached(Player, ResourceLocation)`, `reached(Player)`.
-- **`ReChimerifyServices`** — low-level SPI backing the facades (`races()`, `anatomy()`, `behaviors()`, `adaptations()`, `milestones()`, `skills()`, `forms()`, `diet()`), plus `ReChimerifyServices.find()` (optional lookup without throwing when unbound) and `AnatomyService.eyePosition(LivingEntity)` *(both added in `0.6.2`)*.
+- **`ReChimerifyServices`** — low-level SPI backing the facades (`races()`, `anatomy()`, `behaviors()`, `adaptations()`, `milestones()`, `skills()`, `forms()`, `diet()`), plus `ReChimerifyServices.find()` (optional lookup without throwing when unbound), `AnatomyService.eyePosition(LivingEntity)` *(both added in `0.6.2`)*, and `isAbilityGriefingEnabled(Level)` / `Provider.isAbilityGriefingEnabled(Level)`.
 
 ---
 
@@ -269,6 +269,8 @@ var reefStream = skills.register("reef_stream", id -> Skill.activeBuilder(id)
 ```
 
 > **Primary-head eye origin in `0.6.2`:** In `0.6.2`, `SkillContext.capture(...)` automatically raycasts from the caster's effective primary-head eye position (`ChimeraApi.eyePosition(player)` / `ctx.eyePosition()` / `ctx.subject().eyePosition()` / `ctx.toolkit().eyePosition(entity)`), accounting for first-person head offsets and wall clipping. Prefer `ctx.eyePosition()` over raw `ctx.player().getEyePosition()` when spawning skill projectiles, rays, or breath particles so they align with the player's primary head.
+
+> **Ability griefing game rule (`rechimerifyGriefing`):** Server administrators can toggle whether abilities from ReChimerify and add-ons may break or modify blocks and the world environment via `/gamerule rechimerifyGriefing <true|false>` (defaults to `true`). Always guard block destruction, terrain deformation, fire placement, or explosive block damage with `ctx.canGrief()` inside `Skill` handlers or `ChimeraApi.isAbilityGriefingEnabled(level)` in `OrganAbility` / projectile / entity code (both return `true` safely when `level` is `null` or in isolated tests).
 
 #### Skill Damage Attribution & Ranged vs. Melee Semantics
 
