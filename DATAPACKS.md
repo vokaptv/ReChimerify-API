@@ -1,6 +1,6 @@
-# ReChimerify Datapacks & Server Administration (0.6.5)
+# ReChimerify Datapacks & Server Administration (0.6.7)
 
-ReChimerify **0.6.5** provides three reloadable datapack registries synchronized automatically to clients on join and `/reload` via zlib-compressed chunked packets (up to `16 MiB` uncompressed / `64 × 256 KiB` compressed chunks per table), plus operator commands, GameRules, per-world server config, and client config.
+ReChimerify **0.6.7** provides three reloadable datapack registries synchronized automatically to clients on join and `/reload` via zlib-compressed chunked packets (up to `16 MiB` uncompressed / `64 × 256 KiB` compressed chunks per table), plus operator commands, GameRules, per-world server config, and client config.
 
 For a standalone datapack in Minecraft **1.21.1**, place a `pack.mcmeta` (`pack_format: 48`) in `<world>/datapacks/<pack_name>/`:
 
@@ -19,7 +19,7 @@ Apply changes in a running world with `/reload` and verify with `/datapack list 
 
 ## 1. Organ Traits (`data/<ns>/rechimerify_traits/*.json`)
 
-Parsed by `TraitReloadService` over registered `BaseRace.defaultTraits()` and `RegisterOrganTraitsEvent`. Up to `4096` species entries and up to `32` patch layers per species are supported (`16 MiB` uncompressed chunked sync budget). Individual malformed trait files log an error and are skipped; table-level publish failures keep the previous table.
+Loaded over registered `BaseRace.defaultTraits()` and `RegisterOrganTraitsEvent`. Up to `4096` species entries and up to `32` patch layers per species are supported (`16 MiB` uncompressed chunked sync budget). Files are applied in sorted resource-key order; individual malformed trait files (or files with an invalid `mode`) log an error and are skipped, while table-level publish failures keep the previous table.
 
 ### Top-Level Fields
 
@@ -41,7 +41,7 @@ Parsed by `TraitReloadService` over registered `BaseRace.defaultTraits()` and `R
 | `abilities` | 0–16 entries | Array of registered `rechimerify:organ_ability` IDs (e.g. `"rechimerify:night_vision"`, `"rechimerify:weak_sunlight"`, or add-on IDs). The alias key `behaviors` is also accepted and unioned (`<= 16` combined entries per layer). |
 | `root_scale` | `0.4` – `2.0` (float) | Optional root scale hint reported for an installed root torso/shell. |
 
-**Resolution priority:** For each part, ReChimerify layers `all` → `roles[part.role]` → `parts[part.id]`, followed by any `"mode": "patch"` files sorted by resource key. Attributes accumulate, abilities union without duplicates, and the last specified `load` or `root_scale` wins.
+**Resolution priority:** For each part, ReChimerify layers `all` → `roles[part.role]` → `parts[part.id]`, followed by any inline `patches` and `"mode": "patch"` files sorted by resource key (applying `all` → `roles` → `parts` within each patch layer). Attributes accumulate, abilities union without duplicates, and the last specified `load` or `root_scale` wins.
 
 ### Example (`data/examplepack/rechimerify_traits/zombie.json`)
 
@@ -93,7 +93,7 @@ Verify active traits on a wearer with `/rechimerify debug traits @s`.
 
 ## 2. Adaptation Sources (`data/<ns>/rechimerify_adaptations/*.json`)
 
-Parsed atomically by `AdaptationReloadService` over `DonorRace.adaptationGrants()` and `RegisterAdaptationSourcesEvent`. Entity-type tags expand into concrete species when NeoForge fires `TagsUpdatedEvent` (`SERVER_DATA_LOAD`). Table limits: up to `1024` adaptations, `256` normalized entries per rule, and `4096` distinct source species per rule (`16 MiB` uncompressed chunked sync budget). If any file is invalid or references an unknown adaptation or entity type, the entire reload safely keeps the previous table.
+Loaded atomically over `DonorRace.adaptationGrants()` and `RegisterAdaptationSourcesEvent` in sorted resource-path order. Entity-type tags expand into concrete species when NeoForge fires `TagsUpdatedEvent` (`SERVER_DATA_LOAD`). Table limits: up to `1024` adaptations, `256` normalized entries per rule, and `4096` distinct source species per rule (`16 MiB` uncompressed chunked sync budget). If any file is invalid or references an unknown adaptation or entity type, the entire reload safely keeps the previous table.
 
 ### Fields
 
@@ -133,7 +133,7 @@ Each entry in `sources` specifies **exactly one** of:
 
 ## 3. DNA Library Milestones (`data/<ns>/rechimerify_milestones/*.json`)
 
-Parsed atomically by `MilestoneReloadService` over the `rechimerify:library_milestone` registry (`21` built-in milestones across 3 tiers) and `RegisterLibraryMilestonesEvent`. Up to `2048` milestones total, `32` modifiers per milestone, and composite condition nesting depth up to `8` (`16 MiB` uncompressed chunked sync budget).
+Loaded atomically over the `rechimerify:library_milestone` registry (`21` built-in milestones across 3 tiers) and `RegisterLibraryMilestonesEvent` in sorted resource-path order. Up to `2048` milestones total, `32` modifiers per milestone, and composite condition nesting depth up to `8` (`16 MiB` uncompressed chunked sync budget). If any file is invalid, references an unknown `ProgressionStat`, or pairs a modifier with an incompatible stat value type, the entire reload safely keeps the previous table.
 
 ### Top-Level Fields
 
@@ -143,8 +143,8 @@ Parsed atomically by `MilestoneReloadService` over the `rechimerify:library_mile
 | `mode` | No | `"patch"` (default: create new or append modifiers / update fields on existing), `"replace"` (define/overwrite completely; requires `condition`), or `"remove"` (delete milestone `id`). |
 | `replace_all` | No | Boolean (default `false`; only valid with `mode: "replace"`). Clears all prior milestones before adding this entry. |
 | `sort_order` | No | Integer display/evaluation order (defaults to existing order on `patch`, or `1000` for new/replaced entries). |
-| `condition` | Conditional | Required for `replace` and new `patch` milestones; optional when patching an existing milestone. |
-| `modifiers` | No | Array of `ProgressionModifier` objects (0–32). |
+| `condition` | Conditional | Required for `replace` and new `patch` milestones; optional when patching an existing milestone; ignored when `mode` is `"remove"`. |
+| `modifiers` | No | Array of `ProgressionModifier` objects (0–32). Appended to existing modifiers on `patch`; ignored when `mode` is `"remove"`. |
 
 ### Supported `condition` Types (`LibraryCondition`)
 
@@ -152,7 +152,7 @@ Parsed atomically by `MilestoneReloadService` over the `rechimerify:library_mile
 |---|---|---|
 | `points_at_least` | 1 | `points` (integer `>= 0`) |
 | `species_study` | 2 | `species` (entity ID), `tier` (`"basic"`, `"advanced"`, or `"full"`, default `"full"`; `"none"` rejected) |
-| `species_tag_completed` | 2 | `tag` (`RaceTags` ID; requires every catalog donor carrying that tag to reach `100%` mastery; `false` if empty; built-in category tags: `rechimerify:aquatic`, `rechimerify:nether`, `rechimerify:end`, `rechimerify:passive`, `rechimerify:hostile`, `rechimerify:boss`) |
+| `species_tag_completed` | 2 | `tag` (`RaceTags` ID; requires every qualifying catalog donor carrying that tag to reach `100%` mastery; `false` if empty), optional `scope` (`"global_catalog"` / `"global"` default, `"core_catalog"` / `"core"`, or `"namespace"`), `namespace` (required valid namespace when `scope` is `"namespace"`). Built-in category milestones (`rechimerify:category_*` for tags `rechimerify:aquatic`, `rechimerify:nether`, `rechimerify:end`, `rechimerify:passive`, `rechimerify:hostile`, `rechimerify:boss`) use `core_catalog` scope. |
 | `completion_ratio` | 3 | `scope` (`"core_catalog"` / `"core"` default, `"global_catalog"` / `"global"`, or `"namespace"`), `namespace` (required valid namespace when `scope` is `"namespace"`), `threshold` (double in `(0.0, 1.0]`) |
 | `all_of` | Composite | `conditions`: array of 1–32 child conditions (all must match) |
 | `any_of` | Composite | `conditions`: array of 1–32 child conditions (any may match) |
@@ -174,7 +174,7 @@ Parsed atomically by `MilestoneReloadService` over the `rechimerify:library_mile
 - `rechimerify:max_complexity` (`Double`, base `16.0`, clamp `>= 1.0`; smooth Library points curve adds up to `+84` at `680` points)
 - `rechimerify:digestion_slots` (`Integer`, base `3`, clamp `>= 1`; built-in milestones reach `6`; total stomach queue cap `64`)
 - `rechimerify:preset_slots` (`Integer`, base `1`, clamp `>= 0`; built-in milestones reach `5`; engine form-slot cap `5`)
-- `rechimerify:active_skill_slots` (`Integer`, base `1`, clamp `>= 0`; built-in milestones reach `3`; engine quick-key cap `3` for `Z / X / C`)
+- `rechimerify:active_skill_slots` (`Integer`, base `1`, clamp `>= 0`; built-in milestones reach `3`; engine quick-key cap `3` for `Z / X / C`, independent of a race's dedicated signature skill)
 - `rechimerify:morph_cooldown_ticks` (`Integer`, base `50`, clamp `>= 0`)
 - `rechimerify:upkeep_discount_percent` (`Double`, base `0.0`, clamp `0.0–90.0`)
 - `rechimerify:scale_limits` (`ScaleBounds`, default `[0.10, 2.00]`; *Elastic Frame* expands to `[0.05, 2.50]`; any expansion beyond default also unlocks torso scaling)
@@ -183,6 +183,15 @@ Parsed atomically by `MilestoneReloadService` over the `rechimerify:library_mile
 - `rechimerify:hand_digestion` (`Boolean`, default `false`)
 
 Global DNA Library storage holds up to `4096` mastered/archived variants (`GenomeProgression.MASTERY_LIMIT`).
+
+<details>
+<summary>Built-in <code>rechimerify:library_milestone</code> IDs (21 total)</summary>
+
+- **Tier 1 — Points (11):** `rechimerify:preset_slots_2` (`6`), `rechimerify:ability_slots_2` (`10`), `rechimerify:digestion_slots_4` (`12`), `rechimerify:preset_slots_3` (`24`), `rechimerify:ability_slots_3` (`50`), `rechimerify:preset_slots_4` (`72`), `rechimerify:digestion_slots_5` (`80`), `rechimerify:preset_slots_5` (`160`), `rechimerify:digestion_slots_6` (`240`), `rechimerify:biomass_capacity_cap` (`600`), `rechimerify:complexity_limit_cap` (`680`)
+- **Tier 2 — Category tags (`core_catalog`, 6):** `rechimerify:category_aquatic`, `rechimerify:category_nether`, `rechimerify:category_end`, `rechimerify:category_passive`, `rechimerify:category_hostile`, `rechimerify:category_boss`
+- **Tier 3 — Core catalog completion (4):** `rechimerify:core_completion_25`, `rechimerify:core_completion_50`, `rechimerify:core_completion_75`, `rechimerify:core_completion_100`
+
+</details>
 
 <details>
 <summary>Built-in <code>RaceTags</code> (38) and <code>SpeciesClass</code> rarities (5)</summary>
@@ -221,28 +230,36 @@ Inspect active milestones and stat totals in-game with `/rechimerify milestones 
 
 ### Commands (`/rechimerify`)
 
+Commands are organized into **6 domains** (`reset`, `race`, `skill`, `dna`, `milestones`, `debug`). All mutating operator commands accept multi-target selectors (`<targets>`: player selectors for player-only operations, entity selectors for `race set` and `debug anatomy reset`). Static arguments (`<race_id>`, `<skill_id>`, `<entity>` donor) are validated before iterating targets: a single target preserves detailed personal messages and `1`/`0` return values, whereas multiple targets print a summary and return the affected target count (`0` if none were affected). Read-only commands (`race get`, `skill list`, `milestones list|stats`, `debug traits`, `debug [anatomy] inspect`), low-level anatomy edits (`debug [anatomy] install|replace|remove|restore|fit`), and self-only `race select` remain single-target.
+
 | Command | Permission | Effect |
 |---|---|---|
+| `/rechimerify reset [<targets>]` | Level 2 | Full reset: returns targeted players to `NullRace`, wipes all progression (DNA library, adaptations, milestones, biomass, digestion queue, skill mastery, external skill grants, cooldowns, active statuses, metabolism, saved presets, bindings, and live anatomy), and re-runs the mandatory race selection prompt (defaults to self). If `RaceChangeEvent.Pre` cancels or substitutes a non-null race for a player, their progression is left intact. |
 | `/rechimerify race get [<target>]` | Level 2 | Displays the living target's origin race name and registry ID (defaults to self). |
-| `/rechimerify race set <target> <race_id>` | Level 2 | Assigns a compatible race to a living entity (`PlayableRace` for players, non-playable/non-null for mobs). |
-| `/rechimerify race reset [<player>]` | Level 2 | Clears origin race (keeping DNA and presets) and re-runs the selection prompt (defaults to self). |
-| `/rechimerify race select` | Level 2, or all players if `allowRaceReselectCommand = true` | Reopens race selection if unassigned, or anytime (clearing current race once sent) when reselect is enabled in config. |
-| `/rechimerify grant <player> all` | Level 2 | Grants 100% DNA across catalog variants (up to the `4096`-variant storage limit) and refills biomass. |
-| `/rechimerify grant <player> stage1` | Level 2 | Grants 4 samples for every species tagged `rechimerify:stage_1_kit` (`15` built-in starter species). |
-| `/rechimerify grant <player> <entity> [<samples>]` | Level 2 | Grants `1–64` samples (default `2`) for the species' representative variant. |
-| `/rechimerify reset <player> [all]` | Level 2 | Resets DNA, digestion, mastery, cooldowns, active statuses, presets, and bindings, returning to native body with `100` biomass (keeps origin race). |
-| `/rechimerify reset <player> <entity>` | Level 2 | Forgets all variants, mastery, cooldowns, and skills of one donor species and deletes presets that depend on it or become invalid. |
+| `/rechimerify race set <targets> <race_id>` | Level 2 | Assigns a compatible race to living entities (`PlayableRace` for players, non-playable/non-null for mobs; incompatible or non-living targets are skipped in multi-target calls). Honors `RaceChangeEvent.Pre` cancellation (fails cleanly without mutating state) and target substitution (reports the actually applied race on single target). For players, stored DNA, skills, and saved presets are frozen/preserved across race switches. |
+| `/rechimerify race reset [<targets>]` | Level 2 | Clears origin race to `NullRace`, wipes all stored progression (same cleanup as `/rechimerify reset`), and re-runs the race selection prompt (defaults to self). If `RaceChangeEvent.Pre` cancels or substitutes a non-null race for a player, their progression is left intact. |
+| `/rechimerify race select` | Level 2, or all players if `allowRaceReselectCommand = true` | Reopens race selection for the invoking player if unassigned, or anytime when reselect is enabled in config. Uses persisted deferred progression reset (`pendingReselectOrigin` under `SCHEMA_VERSION = 6`, surviving relog, server restart, and death, and also honored by `rechimerifyAutoDefaultRace` / `rechimerifyAutoHumanRace` on login/respawn): choosing the **same** origin race preserves stored progression, while confirming a **different** race clears previous progression transactionally right before the new race's `onAssigned` hook runs (preserving starter skills/statuses granted by the new race, and rolling back atomically if `onAssigned` throws). |
+| `/rechimerify skill grant <targets> <skill_id\|all>` | Level 2 | Externally grants a registered skill (`GrantSource.EXTERNAL`)—or `all` eligible skills in one batched sync—when a player's race has `SkillSlotsCapability` supporting `GrantSource.EXTERNAL`. `all` skips the race's current `signatureSkillId()` as well as `rechimerify:devour_bite`, `rechimerify:wing_flap`, and `rechimerify:wing_glide` (single `<skill_id>` can still grant any registered skill). |
+| `/rechimerify skill revoke <targets> <skill_id\|all>` | Level 2 | Revokes a single `GrantSource.EXTERNAL` skill grant—or `all` external grants in one batched sync. For every skill no longer unlocked by any remaining source (such as DNA or race signature), performs unified cleanup: stops active holds, clears skill-bound statuses, and prunes bindings across base and all saved presets (including inactive ones) in a single write. |
+| `/rechimerify skill mastery <targets> <skill_id\|all> <points\|max>` | Level 2 | Sets mastery points clamped to `[0, skill.masteryTarget()]` (or `max` = `skill.masteryTarget()`, e.g. `10,000` for `devour_bite`, `2,000` for regular skills) for one unlocked/signature skill or all unlocked trackable skills in a single owner sync. Setting `0` clears `masteryPoints`, `unavailableMastery`, and `grantedOverrides`; locked skills fail on single target (skipped in multi-target); races unable to track mastery fail with `unavailable`. |
+| `/rechimerify skill list [<player>]` | Level 2 | Lists all unlocked/available skills for the player (defaults to self) with grant provenance (`Signature`, `DNA`, `External`, `Adaptation`, `Intrinsic`) and mastery %. |
+| `/rechimerify dna grant <targets> all` | Level 2 | Grants 100% DNA across catalog variants (up to the `4096`-variant storage limit) and refills biomass. Fails with `unavailable` (or skips in multi-target) if a player cannot act or their race lacks `DnaLibraryCapability`. |
+| `/rechimerify dna grant <targets> stage1` | Level 2 | Grants 4 samples for every species tagged `rechimerify:stage_1_kit` (`15` built-in starter species). Fails with `unavailable` (or skips in multi-target) if a player cannot act or their race lacks `DnaLibraryCapability`. |
+| `/rechimerify dna grant <targets> <entity> [<samples>]` | Level 2 | Grants `1–64` samples (default `2`) for the species' representative variant. On single target, distinguishes `unavailable` (player cannot act or lacks `DnaLibraryCapability`) from `already_mastered` (species is already at 100% DNA). |
+| `/rechimerify dna reset <targets> [all]` | Level 2 | Resets DNA, digestion, mastery, external skill grants, cooldowns, active statuses, skill storage, metabolism, presets, and bindings, returning to native body with `100` biomass while **preserving each player's origin race**. |
+| `/rechimerify dna reset <targets> <entity>` | Level 2 | Forgets all variants, mastery, cooldowns, and DNA-only skills of one donor species and deletes presets that depend on it or become invalid (preserves origin race). Multi-source protected: skills still unlocked via `GrantSource.EXTERNAL`, alternative `UnlockCondition` branches (such as `AnyOf`), or the race's `signatureSkillId()` are preserved, and affected held skills are stopped before cooldowns are cleared. |
 | `/rechimerify milestones list [<player>]` | Level 2 | Prints reached/remaining milestones across Tiers 1–3 and catalog completion ratios (defaults to self). |
 | `/rechimerify milestones stats [<player>]` | Level 2 | Prints final aggregated values of all registered `ProgressionStat` entries (defaults to self). |
-| `/rechimerify debug digest finish [<player>]` | Level 2 | Completes all queued stomach samples immediately (defaults to self). |
-| `/rechimerify debug digest advance <seconds> [<player>]` | Level 2 | Advances digestion by `1–45` seconds of base time (defaults to self). |
+| `/rechimerify debug digest finish [<targets>]` | Level 2 | Completes all queued stomach samples immediately for targeted players (defaults to self). |
+| `/rechimerify debug digest advance <seconds> [<targets>]` | Level 2 | Advances digestion by `1–45` seconds of base time for targeted players (defaults to self). |
 | `/rechimerify debug traits [<target>]` | Level 2 | Prints resolved complexity, organ load, compatibility multiplier, load zone, upkeep, attributes, behaviors, and weaknesses for a living target (defaults to self). |
+| `/rechimerify debug anatomy reset [<targets>]` | Level 2 | Resets live grafted anatomy back to the entity's native body (`AssemblyState.EMPTY`), switches any active morph preset back to `BASE_SLOT`, stops active held skills, and breaks any active `BiteLatch`, while **preserving** origin race, DNA, skills, mastery, saved presets, base quick-slot bindings, metabolism, and milestones (defaults to self; available strictly under `debug anatomy` with no short `debug reset` alias). |
 | `/rechimerify debug [anatomy] inspect <target>` | Level 2 | Lists root body, native/empty sockets, and installed grafts on a living entity. |
 | `/rechimerify debug [anatomy] install\|replace <target> <parent> <socket> <donor> <variant> <part> <plug> <fitting>` | Level 2 | Directly grafts or replaces an organ on a living entity (`body` for root). |
 | `/rechimerify debug [anatomy] remove\|restore <target> <parent> <socket>` | Level 2 | Detaches a graft or restores a native part on a living entity. |
 | `/rechimerify debug [anatomy] fit <target> <parent> <socket> <fitting>` | Level 2 | Changes the connector fitting orientation of an installed graft. |
 
-### GameRules (`ReChimerifyGameRules`)
+### GameRules
 
 | GameRule | Default | Behavior |
 |---|---|---|
