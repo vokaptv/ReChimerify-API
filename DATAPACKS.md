@@ -1,6 +1,6 @@
-# ReChimerify Datapacks & Server Administration (0.6.7)
+# ReChimerify Datapacks & Server Administration (0.6.8)
 
-ReChimerify **0.6.7** provides three reloadable datapack registries synchronized automatically to clients on join and `/reload` via zlib-compressed chunked packets (up to `16 MiB` uncompressed / `64 × 256 KiB` compressed chunks per table), plus operator commands, GameRules, per-world server config, and client config.
+ReChimerify **0.6.8** provides three reloadable datapack registries synchronized automatically to clients on join and `/reload` via zlib-compressed chunked packets (up to `16 MiB` uncompressed / `64 × 256 KiB` compressed chunks per table), plus operator commands, GameRules, per-world server config, and client config.
 
 For a standalone datapack in Minecraft **1.21.1**, place a `pack.mcmeta` (`pack_format: 48`) in `<world>/datapacks/<pack_name>/`:
 
@@ -76,14 +76,14 @@ Loaded over registered `BaseRace.defaultTraits()` and `RegisterOrganTraitsEvent`
 Verify active traits on a wearer with `/rechimerify debug traits @s`.
 
 <details>
-<summary>Built-in <code>rechimerify:organ_ability</code> IDs (41 total, <code>AbilityIds</code>)</summary>
+<summary>Built-in <code>rechimerify:organ_ability</code> IDs (48 total, <code>AbilityIds</code>)</summary>
 
 - **Flight (3):** `rechimerify:wing_flap`, `rechimerify:wing_flight`, `rechimerify:creative_flight`
 - **Movement & terrain (6):** `rechimerify:wall_climb`, `rechimerify:web_immunity`, `rechimerify:glide`, `rechimerify:lava_walk`, `rechimerify:powder_snow_walk`, `rechimerify:berry_bush_immunity`
-- **Thermal, breathing & immunities (8):** `rechimerify:fire_immunity`, `rechimerify:freeze_immunity`, `rechimerify:no_fall_damage`, `rechimerify:aquatic_breathing`, `rechimerify:wither_immunity`, `rechimerify:poison_immunity`, `rechimerify:effect_immunity`, `rechimerify:rotten_immunity`
+- **Thermal, breathing & immunities (11):** `rechimerify:fire_immunity`, `rechimerify:freeze_immunity`, `rechimerify:no_fall_damage`, `rechimerify:aquatic_breathing`, `rechimerify:wither_immunity`, `rechimerify:poison_immunity`, `rechimerify:effect_immunity`, `rechimerify:rotten_immunity`, `rechimerify:cactus_immunity`, `rechimerify:hunger_immunity`, `rechimerify:thorns_immunity`
 - **Combat defense (6):** `rechimerify:magic_resistance`, `rechimerify:shell_back_resist`, `rechimerify:crouch_shell`, `rechimerify:projectile_deflect`, `rechimerify:shell_projectile_block`, `rechimerify:wither_shield`
-- **Combat offense & retaliation (8):** `rechimerify:poison_strike`, `rechimerify:fire_strike`, `rechimerify:golem_knockup`, `rechimerify:wither_strike`, `rechimerify:hunger_strike`, `rechimerify:frost_strike`, `rechimerify:thorns`, `rechimerify:poison_thorns`
-- **Senses & regeneration (3):** `rechimerify:night_vision`, `rechimerify:vibration_sense`, `rechimerify:natural_regen`
+- **Combat offense & retaliation (11):** `rechimerify:poison_strike`, `rechimerify:fire_strike`, `rechimerify:golem_knockup`, `rechimerify:wither_strike`, `rechimerify:hunger_strike`, `rechimerify:frost_strike`, `rechimerify:thorns`, `rechimerify:poison_thorns`, `rechimerify:nocturnal_predator`, `rechimerify:aquatic_predator`, `rechimerify:ambush_strike`
+- **Senses & regeneration (4):** `rechimerify:night_vision`, `rechimerify:vibration_sense`, `rechimerify:natural_regen`, `rechimerify:bioluminescence`
 - **AI presence (4):** `rechimerify:feline_presence`, `rechimerify:canine_presence`, `rechimerify:arachnid_repel`, `rechimerify:ender_stare_immunity`
 - **Weaknesses (3):** `rechimerify:weak_sunlight`, `rechimerify:weak_water`, `rechimerify:heavy_sinker`
 

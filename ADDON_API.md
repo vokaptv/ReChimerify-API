@@ -1,6 +1,6 @@
 # ReChimerify Add-on Developer Guide (API v8)
 
-ReChimerify **0.6.7** exposes a compile-time isolated public API (`ChimeraApi.API_VERSION = 8`) for Minecraft **1.21.1** / NeoForge **21.1.x** (`[21.1.197,21.2)`) / Java **21**. Built-in mod content compiles against the exact same public common API, giving external add-ons first-class access to races, dedicated race signature skills, organs, skills (including holdable active skills), statuses, progression, and custom client models. API v8 is strictly backward-compatible with API v7, and the on-disk save schema (`SCHEMA_VERSION = 6`) is unchanged.
+ReChimerify **0.6.8** exposes a compile-time isolated public API (`ChimeraApi.API_VERSION = 8`) for Minecraft **1.21.1** / NeoForge **21.1.x** (`[21.1.197,21.2)`) / Java **21**. Built-in mod content compiles against the exact same public common API, giving external add-ons first-class access to races, dedicated race signature skills, organs, skills (including holdable active skills), statuses, progression, and custom client models. API v8 is strictly backward-compatible with API v7, and the on-disk save schema (`SCHEMA_VERSION = 6`) is unchanged.
 
 See also: [README.md](README.md) · [DATAPACKS.md](DATAPACKS.md) · [LICENSE](LICENSE)
 
@@ -18,17 +18,17 @@ repositories {
 }
 
 dependencies {
-    compileOnly "net.gamev.rechimerify:rechimerify-api:0.6.7"
-    // Runtime mod JAR for dev testing (replace <fileId> with the CurseForge file ID for ReChimerify 0.6.7):
+    compileOnly "net.gamev.rechimerify:rechimerify-api:0.6.8"
+    // Runtime mod JAR for dev testing (replace <fileId> with the CurseForge file ID for ReChimerify 0.6.8):
     // localRuntime "curse.maven:rechimerify-1839266:<fileId>"
     // Or via Modrinth Maven (when published there):
     // localRuntime "maven.modrinth:rechimerify:<version>"
 }
 ```
 
-IntelliJ IDEA automatically downloads `rechimerify-api-0.6.7-sources.jar` alongside `rechimerify-api`, giving you full public API source navigation and Javadoc in the IDE.
+IntelliJ IDEA automatically downloads `rechimerify-api-0.6.8-sources.jar` alongside `rechimerify-api`, giving you full public API source navigation and Javadoc in the IDE.
 
-> **Local / internal development:** When developing alongside the core repository locally, run `.\gradlew.bat publishToMavenLocal --no-daemon` in `ReChimerify` and consume `mavenLocal()` with `compileOnly "net.gamev.rechimerify:rechimerify:0.6.7:api"` (or `net.gamev.rechimerify:rechimerify-api:0.6.7`) and `localRuntime "net.gamev.rechimerify:rechimerify:0.6.7"`.
+> **Local / internal development:** When developing alongside the core repository locally, run `.\gradlew.bat publishToMavenLocal --no-daemon` in `ReChimerify` and consume `mavenLocal()` with `compileOnly "net.gamev.rechimerify:rechimerify:0.6.8:api"` (or `net.gamev.rechimerify:rechimerify-api:0.6.8`) and `localRuntime "net.gamev.rechimerify:rechimerify:0.6.8"`.
 
 Declare the dependency in your add-on's `META-INF/neoforge.mods.toml`:
 
@@ -36,13 +36,13 @@ Declare the dependency in your add-on's `META-INF/neoforge.mods.toml`:
 [[dependencies.exampleaddon]]
 modId = "rechimerify"
 type = "required"
-versionRange = "[0.6.7,0.7)"
+versionRange = "[0.6.8,0.7)"
 ordering = "AFTER"
 side = "BOTH"
 ```
 
 **Isolation rules:**
-- Import **only** types under `net.gamev.rechimerify.api.*` (verified by compile-time API isolation checks on `rechimerify-api-0.6.7.jar` / `rechimerify-0.6.7-api.jar`).
+- Import **only** types under `net.gamev.rechimerify.api.*` (verified by compile-time API isolation checks on `rechimerify-api-0.6.8.jar` / `rechimerify-0.6.8-api.jar`).
 - Never reference `net.gamev.rechimerify.api.client.*` (or Minecraft/NeoForge client classes) from common or dedicated-server code; register client visuals and model sources strictly on `Dist.CLIENT` (recommended: enforce via a `jdeps` client-side isolation gate in your add-on build).
 - `net.gamev.rechimerify.api.client.*` contains **zero** GeckoLib imports: model resolution helpers such as `DonorVisuals.resolveModel(...)` and `DonorVisuals.resolveFallbackModel(...)` are completely engine-agnostic. If your add-on interacts directly with GeckoLib, LLibrary, Origins, or another third-party mod's classes, isolate those references inside dedicated `compat` packages behind a `ModList.get().isLoaded(...)` guard.
 
