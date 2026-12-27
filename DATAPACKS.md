@@ -259,6 +259,11 @@ Commands are organized into **6 domains** (`reset`, `race`, `skill`, `dna`, `mil
 | `/rechimerify debug [anatomy] remove\|restore <target> <parent> <socket>` | Level 2 | Detaches a graft or restores a native part on a living entity. |
 | `/rechimerify debug [anatomy] fit <target> <parent> <socket> <fitting>` | Level 2 | Changes the connector fitting orientation of an installed graft. |
 
+### Reload Sync & Catalog Diagnostics
+
+- **Datapack verification:** Run `/datapack list enabled` to confirm loaded packs and `/reload` to apply edits. On `/reload`, `rechimerify_traits` skips individual malformed files while keeping valid entries (unless table publish fails), whereas `rechimerify_adaptations` and `rechimerify_milestones` reload atomically and retain the previous table if any file is invalid.
+- **Non-blocking `CatalogDigest` check:** On datapack sync (`OnDatapackSyncEvent`), the server sends a deterministic SHA-256 `sync_catalog_digest` (`CatalogDigest`) covering registered races, anatomy profiles/geometry, and skills per mod namespace. If a client's catalog differs, it logs the changed/missing/extra namespaces and prints a one-time non-blocking chat warning without disconnecting the player.
+
 ### GameRules
 
 | GameRule | Default | Behavior |
